@@ -1,0 +1,380 @@
+CONTEXTPACK — LOGISTICAFacturacion / PILOTO ARCA
+Cierre de jornada: 13/08/2026
+Próxima sesión prevista: 14/08/2026
+
+1. OBJETIVO DEL PROYECTO
+
+Construir un piloto serio de facturación electrónica ARCA para una empresa de logística, desarrollado en Visual Studio 2022 con C# y .NET Framework 4.8.
+
+Objetivo funcional futuro:
+- recibir desde Gmail datos mínimos de facturación enviados por choferes;
+- validar/normalizar esos datos;
+- preparar un borrador;
+- solicitar CAE a ARCA;
+- generar comprobante PDF con QR;
+- mantener trazabilidad y controles profesionales;
+- no guardar clave fiscal ni secretos en el código.
+
+El desarrollo debe hacerse de forma incremental, profesional y verificable, primero en HOMOLOGACIÓN. Producción debe permanecer bloqueada hasta decisión explícita y una etapa específica de preparación.
+
+2. MÉTODO DE TRABAJO ACORDADO
+
+Método colaborativo y no burocrático:
+- Omar puede plantear una necesidad o una idea mínima.
+- El asistente debe actuar como ingeniero del sistema: investigar, proponer arquitectura, explicar decisiones importantes y señalar riesgos o caminos mejores.
+- No inventar hechos, contratos de ARCA, archivos, clases ni comportamiento del sistema.
+- Verificar documentación oficial actual cuando el dato pueda haber cambiado.
+- Antes de cambios de código, inspeccionar los archivos reales actuales.
+- Cambios pequeños, trazables y validables.
+- No avanzar varios hitos a la vez.
+- Cada hito debe cerrarse con prueba real antes de pasar al siguiente.
+- Al cierre de jornada: ContextPack completo + Prompt de arranque.
+- Para ChatGPT, el ZIP completo más reciente que Omar entregue en una nueva sesión será la fuente de verdad del código.
+- Para Codex, el repositorio/carpeta local abierta es la fuente de verdad del código actual.
+
+3. SOLUCIÓN / PROYECTO ACTUAL
+
+Solución:
+- LogisticaFacturacion
+
+Proyecto:
+- LogisticaFacturacion.ArcaPilot
+
+Tipo:
+- aplicación de consola
+
+Lenguaje:
+- C#
+
+Framework:
+- .NET Framework 4.8
+
+IDE:
+- Visual Studio 2022
+
+Formato:
+- proyecto clásico MSBuild, no SDK-style.
+
+No se agregaron paquetes NuGet para esta integración.
+Se utilizan APIs/referencias estándar de .NET Framework.
+
+Archivos relevantes que existen actualmente según la implementación validada de hoy:
+- Program.cs
+- WsaaHomologacionClient.cs
+- Wsfev1HomologacionClient.cs
+- LogisticaFacturacion.ArcaPilot.csproj
+- App.config
+
+4. REGLAS DE SEGURIDAD
+
+No guardar en código, App.config, repositorio, ContextPack ni Prompt:
+- contraseña del PFX;
+- clave privada;
+- Token;
+- Sign;
+- CMS;
+- clave fiscal;
+- secretos de Gmail;
+- CUIT completo cuando no sea estrictamente necesario.
+
+La clave privada, CSR, certificado y PFX de homologación se mantienen fuera del proyecto/repositorio en una carpeta local de secretos.
+
+El programa solicita la ruta del PFX y la contraseña en ejecución.
+La contraseña se lee sin mostrar caracteres y se maneja mediante SecureString.
+
+Nunca subir la carpeta de secretos al repositorio.
+
+5. CONFIGURACIÓN ARCA REALIZADA HOY
+
+5.1 WSASS — HOMOLOGACIÓN
+
+Se habilitó:
+- WSASS - Autogestión Certificados
+- ambiente: TESTING/HOMOLOGACIÓN.
+
+Se generó:
+- clave privada RSA 2048 bits;
+- CSR;
+- certificado de homologación entregado por WSASS;
+- PFX combinando certificado + clave privada.
+
+Se creó un DN/alias para el piloto.
+
+Se creó autorización para el servicio:
+- wsfe - Facturación Electrónica.
+
+5.2 PUNTO DE VENTA
+
+En PVE / A/B/M de puntos de venta se creó:
+
+- Punto de venta: 4
+- Nombre fantasía: LogisticaFacturacion WebService
+- Sistema: Factura Electrónica - Monotributo - Web Services
+- Domicilio: domicilio fiscal declarado
+- Actividad: 620100 - Servicios de consultores en informática y suministros de programas de informática
+
+En Registro Único Tributario se verificó que 620100 figura como actividad PRINCIPAL.
+
+ARCA confirmó:
+“Punto de venta / emisión dado de alta satisfactoriamente”.
+
+6. ENDPOINTS DE HOMOLOGACIÓN UTILIZADOS
+
+WSAA:
+https://wsaahomo.afip.gov.ar/ws/services/LoginCms
+
+WSFEv1:
+https://wswhomo.afip.gov.ar/wsfev1/service.asmx
+
+Servicio solicitado a WSAA:
+wsfe
+
+Producción:
+NO implementada.
+NO agregar URLs de producción mientras no exista un hito específico y autorización explícita.
+
+7. HITOS VALIDADOS
+
+H1.1 — VALIDACIÓN DEL PFX
+Estado: APROBADO.
+
+Validó:
+- existencia del PFX;
+- contraseña;
+- certificado;
+- clave privada;
+- vigencia;
+- datos básicos no sensibles.
+
+Resultado real:
+RESULTADO H1.1: APROBADO
+
+H1.2 — TRA + CMS
+Estado: APROBADO.
+
+Implementado:
+- generación de TRA para servicio wsfe;
+- uniqueId Unix válido;
+- generationTime / expirationTime;
+- firma CMS SignedData;
+- contenido embebido;
+- certificado firmante incluido;
+- CMS Base64;
+- verificación local de firma y contenido.
+
+No imprime ni guarda:
+- XML TRA completo;
+- CMS;
+- contraseña;
+- clave privada.
+
+Resultado real:
+RESULTADO H1.2: APROBADO
+
+H1.3 — WSAA LOGINCMS HOMOLOGACIÓN
+Estado: APROBADO.
+
+Se realizó llamada real a:
+https://wsaahomo.afip.gov.ar/ws/services/LoginCms
+
+Se recibió y validó:
+- LoginTicketResponse;
+- Token;
+- Sign;
+- vigencia;
+- datos de respuesta esperados.
+
+Token y Sign permanecen en memoria y no se muestran completos.
+
+Resultado real:
+RESULTADO H1.3: APROBADO
+
+Observación importante:
+Si se solicita un nuevo TA demasiado pronto para el mismo CEE/servicio, WSAA puede responder:
+coe.alreadyAuthenticated
+“El CEE ya posee un TA válido para el acceso al WSN solicitado”.
+
+Hoy se esperó y se continuó sin implementar persistencia de TA.
+Para una versión profesional futura habrá que diseñar reutilización/caché segura del TA mientras esté vigente.
+
+H1.4 — WSFEv1 FEDUMMY
+Estado: APROBADO.
+
+Llamada real de solo diagnóstico a homologación:
+FEDummy
+
+Respuesta:
+- AppServer: OK
+- DbServer: OK
+- AuthServer: OK
+
+Resultado real:
+RESULTADO H1.4: APROBADO
+
+H1.5 — FEPARAMGETPTOSVENTA
+Estado: NO CERRADO COMO ÉXITO.
+
+La llamada llegó correctamente a WSFEv1, pero inicialmente ARCA devolvió:
+502 - Sin Resultados - Metodo FEParamGetPtosVenta
+
+No se falseó ese error ni se convirtió en éxito.
+
+Después se creó el punto de venta 4.
+La duda sobre si homologación lo reconocía se resolvió posteriormente con H1.6.
+
+H1.5b — FEPARAMGETTIPOSCBTE
+Estado: APROBADO.
+
+Objetivo:
+probar una llamada autenticada real a WSFEv1 sin depender de puntos de venta.
+
+Resultado real:
+- LoginCms: OK
+- Token: RECIBIDO
+- Sign: RECIBIDO
+- CUIT desde certificado: VALIDADA
+- Conexión WSFEv1: OK
+- Tipos de comprobante recibidos: 36
+
+RESULTADO H1.5b: APROBADO
+
+Corrección realizada durante H1.5b:
+ARCA devolvió un FchHasta que el parser local rechazó por una validación demasiado estricta.
+Se verificó el contrato oficial:
+- FchDesde: obligatorio.
+- FchHasta: no obligatorio.
+Se eliminó únicamente la validación rígida de FchHasta.
+FchDesde sigue validándose.
+
+H1.6 — FECOMPULTIMOAUTORIZADO
+Estado: APROBADO.
+
+Objetivo:
+demostrar si WSFEv1 de homologación reconoce realmente el punto de venta 4 para Factura C, sin emitir comprobantes.
+
+Flujo:
+1. LoginCms.
+2. FEParamGetTiposCbte.
+3. Verificación de CbteTipo 11.
+4. FECompUltimoAutorizado con:
+   - PtoVta = 4
+   - CbteTipo = 11
+
+Resultado REAL validado en pantalla:
+- Ambiente: HOMOLOGACION
+- Servicio WSAA: wsfe
+- LoginCms: OK
+- Token: RECIBIDO
+- Sign: RECIBIDO
+- CUIT desde certificado: VALIDADA
+- Servicio: WSFEv1
+- Tipo 11 Factura C: HABILITADO
+- Método: FECompUltimoAutorizado
+- Punto de venta consultado: 4
+- Tipo de comprobante consultado: 11
+- Conexión WSFEv1: OK
+- Último comprobante informado: 0
+- RESULTADO H1.6: APROBADO
+- código de salida: 0
+
+CONCLUSIÓN H1.6:
+WSFEv1 de HOMOLOGACIÓN reconoce el punto de venta 4 y la Factura C tipo 11.
+No existe todavía ningún comprobante autorizado para esa combinación en homologación.
+
+8. ESTADO TÉCNICO CONSOLIDADO AL CIERRE
+
+Quedó comprobado de punta a punta:
+
+PFX
+→ TRA
+→ CMS
+→ WSAA LoginCms
+→ Token + Sign
+→ WSFEv1
+→ catálogo de tipos de comprobante
+→ Factura C tipo 11 habilitada
+→ punto de venta 4 reconocido
+→ último comprobante = 0
+
+La infraestructura mínima de autenticación e integración ARCA en HOMOLOGACIÓN está funcionando realmente.
+
+No se emitió todavía ningún comprobante.
+No se solicitó ningún CAE.
+No se llamó a FECAESolicitar.
+No se tocó producción.
+
+9. PRÓXIMO HITO PROPUESTO
+
+H1.7 — PRIMERA SOLICITUD REAL DE CAE EN HOMOLOGACIÓN
+
+Objetivo:
+realizar la primera FECAESolicitar de prueba en homologación para:
+- Punto de venta 4
+- Factura C / CbteTipo 11
+
+IMPORTANTE:
+NO implementar H1.7 directamente al comenzar.
+
+Primero hay que definir y verificar contra documentación oficial actual todos los datos del comprobante de prueba:
+- concepto;
+- tipo y número de documento del receptor;
+- condición IVA/receptor si corresponde al contrato actual;
+- fecha del comprobante;
+- importes;
+- moneda;
+- cotización;
+- período de servicios si corresponde;
+- vencimiento de pago si corresponde;
+- numeración: consultar último autorizado y usar el siguiente;
+- cualquier campo obligatorio incorporado por la versión vigente de WSFEv1.
+
+No asumir esos valores de memoria.
+No usar una factura real ni datos personales innecesarios si homologación permite datos de prueba adecuados.
+Primero investigar y acordar la estructura exacta.
+
+Después de acordar el comprobante:
+- implementar únicamente H1.7;
+- mantener endpoint fijo de homologación;
+- no incluir URL de producción;
+- solicitar un solo comprobante;
+- validar CAE, CAEFchVto, resultado, observaciones, errores y eventos;
+- no generar PDF todavía salvo decisión posterior.
+
+10. PENDIENTES IMPORTANTES, PERO NO PARA MEZCLAR CON H1.7
+
+A. Reutilización segura del Ticket de Acceso
+Hoy el programa solicita un TA nuevo en cada ejecución.
+Se comprobó coe.alreadyAuthenticated al reintentar demasiado pronto.
+Para una aplicación real deberá existir una estrategia de caché/reutilización segura del TA hasta su expirationTime y renovación controlada.
+
+No resolver junto con H1.7 salvo que sea estrictamente necesario.
+
+B. Arquitectura definitiva
+El proyecto actual es un piloto de consola.
+Todavía no diseñar toda la aplicación final antes de probar la emisión en homologación.
+
+C. Gmail
+La integración Gmail → datos de facturación forma parte del objetivo futuro, pero todavía no corresponde implementarla.
+
+D. PDF + QR
+Pendiente para una etapa posterior a una FECAESolicitar exitosa.
+
+E. Producción
+Totalmente fuera de alcance por ahora.
+
+11. RECOMENDACIÓN PARA CODEX
+
+El código le permite a Codex reconstruir QUÉ existe, pero no siempre POR QUÉ se tomaron decisiones, qué pruebas externas fueron validadas, qué pasos se hicieron en ARCA, qué errores se descartaron ni cuál es el siguiente hito acordado.
+
+Por eso conviene mantener dentro del repositorio un contexto pequeño y no sensible.
+
+Recomendación futura:
+- AGENTS.md: reglas permanentes del proyecto para Codex.
+- docs/PROJECT_STATUS.md: estado actual, hitos validados y próximo paso.
+
+AGENTS.md debe ser corto y estable.
+PROJECT_STATUS.md puede actualizarse al cierre de cada jornada.
+
+Nunca poner secretos en esos archivos.
+
+Para la próxima sesión NO es obligatorio tenerlos ya creados: este ContextPack + el código actual son suficientes para continuar. Pero incorporarlos sería una mejora profesional para que Codex no dependa solamente del historial de su chat.

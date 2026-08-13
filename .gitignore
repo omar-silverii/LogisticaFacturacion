@@ -1,0 +1,15 @@
+*.pfx
+*.p12
+*.key
+*.pem
+*.csr
+*.cer
+*.crt
+LogisticaFacturacion-Secrets/
+**/LogisticaFacturacion-Secrets/
+.vs/
+bin/
+obj/
+*.user
+*.suo
+TestResults/

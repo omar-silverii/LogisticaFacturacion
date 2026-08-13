@@ -1,0 +1,117 @@
+PROMPT DE ARRANQUE — LOGISTICAFacturacion / ARCA
+Próxima sesión: 14/08/2026
+
+Quiero continuar el proyecto LogisticaFacturacion exactamente desde el cierre del 13/08/2026.
+
+Antes de proponer o modificar código:
+
+1. Leé completo el ContextPack de cierre que acompaña este prompt.
+2. Si trabajo con ChatGPT, esperá el ZIP completo más reciente del proyecto y usalo como única fuente de verdad del código.
+3. Si trabajo con Codex sobre la carpeta local, inspeccioná primero los archivos reales actuales del repositorio.
+4. No supongas que un archivo, método o comportamiento existe sin inspeccionarlo.
+5. Verificá documentación oficial actual de ARCA antes de fijar contratos, campos obligatorios, códigos o endpoints.
+6. No tocar producción.
+7. No agregar URL de producción.
+8. No guardar PFX, contraseña, Token, Sign, CMS, clave privada, clave fiscal ni CUIT completo en código/configuración/logs.
+9. No instalar paquetes NuGet salvo que primero se analice y acuerde explícitamente.
+10. Mantener C# y .NET Framework 4.8.
+11. Cambios pequeños, profesionales y validables de punta a punta.
+12. No avanzar varios hitos juntos.
+
+ESTADO VALIDADO AL CIERRE
+
+Proyecto:
+- LogisticaFacturacion.ArcaPilot
+- consola C#
+- .NET Framework 4.8
+
+H1.1 PFX: APROBADO.
+H1.2 TRA/CMS: APROBADO.
+H1.3 LoginCms WSAA homologación: APROBADO.
+H1.4 FEDummy WSFEv1 homologación: APROBADO.
+H1.5 FEParamGetPtosVenta: inicialmente devolvió 502 - Sin Resultados; no se falseó.
+H1.5b FEParamGetTiposCbte: APROBADO; respuesta real con 36 tipos de comprobante.
+H1.6 FECompUltimoAutorizado: APROBADO.
+
+Datos reales confirmados en H1.6:
+- ambiente HOMOLOGACIÓN;
+- servicio WSAA: wsfe;
+- WSFEv1 autenticado correctamente;
+- CbteTipo 11 / Factura C: HABILITADO;
+- punto de venta 4: reconocido por WSFEv1;
+- último comprobante autorizado para PV 4 + tipo 11: 0;
+- código de salida: 0.
+
+Punto de venta configurado en ARCA:
+- número 4;
+- sistema: Factura Electrónica - Monotributo - Web Services;
+- nombre fantasía: LogisticaFacturacion WebService;
+- actividad principal verificada: 620100;
+- domicilio fiscal declarado.
+
+NO se emitió todavía ningún comprobante.
+NO se solicitó CAE.
+NO se implementó FECAESolicitar.
+NO se tocó producción.
+
+SIGUIENTE TRABAJO: DEFINIR H1.7
+
+El próximo hito propuesto es:
+
+H1.7 — Primera FECAESolicitar real exclusivamente en HOMOLOGACIÓN.
+
+Pero NO empieces implementando.
+
+Primero quiero que actuemos como ingenieros del sistema y definamos juntos el comprobante de prueba correcto.
+
+Antes de escribir código:
+
+A. Investigá el manual/WSDL oficial vigente de WSFEv1.
+B. Determiná exactamente los campos obligatorios actuales para una Factura C por FECAESolicitar.
+C. Revisá especialmente:
+- Concepto;
+- DocTipo y DocNro;
+- condición del receptor si el contrato actual lo requiere;
+- CbteDesde/CbteHasta;
+- CbteFch;
+- ImpTotal y restantes importes;
+- moneda y cotización;
+- fechas de servicio/vencimiento cuando correspondan;
+- cualquier campo obligatorio agregado por versiones recientes;
+- errores/observaciones relevantes.
+D. Para la numeración, conservar la regla profesional:
+   consultar FECompUltimoAutorizado y usar el siguiente número;
+   no hardcodear “1” salvo que se haya comprobado que el último sigue siendo 0.
+E. Proponer un comprobante mínimo de homologación seguro y coherente.
+F. Explicarme las decisiones importantes.
+G. Esperar mi acuerdo antes de implementar H1.7.
+
+Cuando acordemos el diseño:
+- implementar únicamente H1.7;
+- una sola solicitud;
+- un solo comprobante;
+- punto de venta 4;
+- CbteTipo 11;
+- exclusivamente homologación;
+- validar respuesta, Resultado, CAE, CAEFchVto, Observaciones, Errors y Events;
+- no generar PDF todavía;
+- no integrar Gmail todavía;
+- no implementar producción;
+- no mezclar todavía la persistencia/reutilización del TA salvo necesidad técnica demostrada.
+
+OBSERVACIÓN TÉCNICA PENDIENTE
+
+Durante las pruebas se observó:
+coe.alreadyAuthenticated
+cuando se solicitó un TA nuevo demasiado pronto.
+
+Actualmente no hay persistencia/reutilización de TA entre ejecuciones.
+Esto queda como pendiente de arquitectura para una etapa posterior.
+No resolverlo automáticamente dentro de H1.7 sin analizar primero la conveniencia y seguridad.
+
+MÉTODO DE COLABORACIÓN
+
+Quiero que seas crítico y profesional.
+Si existe un camino mejor, proponelo y explicá por qué.
+No me pidas que diseñe técnicamente el sistema: yo puedo describir la necesidad y vos debés ayudar a convertirla en una solución profesional.
+Antes de implementar un cambio importante, acordamos el enfoque.
