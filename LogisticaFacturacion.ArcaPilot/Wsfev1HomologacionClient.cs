@@ -23,6 +23,12 @@ namespace LogisticaFacturacion.ArcaPilot
             "http://ar.gov.afip.dif.FEV1/FEParamGetTiposCbte";
         private const string UltimoAutorizadoSoapAction =
             "http://ar.gov.afip.dif.FEV1/FECompUltimoAutorizado";
+        private const string CondicionIvaReceptorSoapAction =
+            "http://ar.gov.afip.dif.FEV1/FEParamGetCondicionIvaReceptor";
+        private const string CaeSolicitarSoapAction =
+            "http://ar.gov.afip.dif.FEV1/FECAESolicitar";
+        private const string ComprobanteConsultarSoapAction =
+            "http://ar.gov.afip.dif.FEV1/FECompConsultar";
 
         public FedummyResult Fedummy()
         {
@@ -162,6 +168,115 @@ namespace LogisticaFacturacion.ArcaPilot
                 solicitudSoap,
                 UltimoAutorizadoSoapAction);
             return ExtraerUltimoAutorizado(respuesta);
+        }
+
+        public CondicionesIvaReceptorConsultaResult FeParamGetCondicionIvaReceptor(
+            string token, string sign, long cuit, string claseComprobante)
+        {
+            ValidarAutenticacion(token, sign, cuit);
+
+            if (string.IsNullOrWhiteSpace(claseComprobante))
+            {
+                throw new InvalidOperationException("La clase de comprobante es obligatoria.");
+            }
+
+            byte[] solicitudSoap = CrearSolicitudAutenticada(
+                "FEParamGetCondicionIvaReceptor", token, sign, cuit,
+                delegate(XmlWriter xml)
+                {
+                    xml.WriteElementString("wsfe", "ClaseCmp", Wsfev1Namespace, claseComprobante);
+                });
+
+            return ExtraerCondicionesIvaReceptor(
+                EnviarSolicitudAutenticada(solicitudSoap, CondicionIvaReceptorSoapAction));
+        }
+
+        public FeCaeResultado FeCaeSolicitar(
+            string token, string sign, long cuit, FeCaeSolicitud solicitud)
+        {
+            ValidarAutenticacion(token, sign, cuit);
+            if (solicitud == null) throw new ArgumentNullException("solicitud");
+            solicitud.Validar();
+
+            byte[] solicitudSoap = CrearSolicitudAutenticada(
+                "FECAESolicitar", token, sign, cuit,
+                delegate(XmlWriter xml) { EscribirSolicitudCae(xml, solicitud); });
+
+            return ExtraerCaeResultado(
+                EnviarSolicitudAutenticada(solicitudSoap, CaeSolicitarSoapAction));
+        }
+
+        public ComprobanteConsultaResult FeCompConsultar(
+            string token, string sign, long cuit,
+            int tipoComprobante, long numeroComprobante, int puntoVenta)
+        {
+            ValidarAutenticacion(token, sign, cuit);
+            if (tipoComprobante <= 0 || numeroComprobante <= 0 || puntoVenta <= 0)
+                throw new InvalidOperationException("Los datos del comprobante a consultar no son válidos.");
+
+            byte[] solicitudSoap = CrearSolicitudAutenticada(
+                "FECompConsultar", token, sign, cuit,
+                delegate(XmlWriter xml)
+                {
+                    xml.WriteStartElement("wsfe", "FeCompConsReq", Wsfev1Namespace);
+                    EscribirEntero(xml, "CbteTipo", tipoComprobante);
+                    EscribirEntero(xml, "CbteNro", numeroComprobante);
+                    EscribirEntero(xml, "PtoVta", puntoVenta);
+                    xml.WriteEndElement();
+                });
+
+            return ExtraerComprobanteConsulta(
+                EnviarSolicitudAutenticada(solicitudSoap, ComprobanteConsultarSoapAction));
+        }
+
+        private static void EscribirSolicitudCae(XmlWriter xml, FeCaeSolicitud s)
+        {
+            xml.WriteStartElement("wsfe", "FeCAEReq", Wsfev1Namespace);
+            xml.WriteStartElement("wsfe", "FeCabReq", Wsfev1Namespace);
+            EscribirEntero(xml, "CantReg", 1);
+            EscribirEntero(xml, "PtoVta", s.PuntoVenta);
+            EscribirEntero(xml, "CbteTipo", s.TipoComprobante);
+            xml.WriteEndElement();
+            xml.WriteStartElement("wsfe", "FeDetReq", Wsfev1Namespace);
+            xml.WriteStartElement("wsfe", "FECAEDetRequest", Wsfev1Namespace);
+            EscribirEntero(xml, "Concepto", s.Concepto);
+            EscribirEntero(xml, "DocTipo", s.DocTipo);
+            EscribirEntero(xml, "DocNro", s.DocNro);
+            EscribirEntero(xml, "CbteDesde", s.NumeroComprobante);
+            EscribirEntero(xml, "CbteHasta", s.NumeroComprobante);
+            EscribirTexto(xml, "CbteFch", s.Fecha);
+            EscribirDecimal(xml, "ImpTotal", s.ImporteTotal);
+            EscribirDecimal(xml, "ImpTotConc", s.ImporteNoGravado);
+            EscribirDecimal(xml, "ImpNeto", s.ImporteNeto);
+            EscribirDecimal(xml, "ImpOpEx", s.ImporteExento);
+            EscribirDecimal(xml, "ImpTrib", s.ImporteTributos);
+            EscribirDecimal(xml, "ImpIVA", s.ImporteIva);
+            EscribirTexto(xml, "FchServDesde", s.FechaServicioDesde);
+            EscribirTexto(xml, "FchServHasta", s.FechaServicioHasta);
+            EscribirTexto(xml, "FchVtoPago", s.FechaVencimientoPago);
+            EscribirTexto(xml, "MonId", s.Moneda);
+            EscribirDecimal(xml, "MonCotiz", s.CotizacionMoneda);
+            EscribirEntero(xml, "CondicionIVAReceptorId", s.CondicionIvaReceptorId);
+            xml.WriteEndElement();
+            xml.WriteEndElement();
+            xml.WriteEndElement();
+        }
+
+        private static void EscribirEntero(XmlWriter xml, string nombre, long valor)
+        {
+            xml.WriteElementString("wsfe", nombre, Wsfev1Namespace,
+                valor.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static void EscribirDecimal(XmlWriter xml, string nombre, decimal valor)
+        {
+            xml.WriteElementString("wsfe", nombre, Wsfev1Namespace,
+                valor.ToString("0.00######", CultureInfo.InvariantCulture));
+        }
+
+        private static void EscribirTexto(XmlWriter xml, string nombre, string valor)
+        {
+            xml.WriteElementString("wsfe", nombre, Wsfev1Namespace, valor);
         }
 
         private static void ValidarAutenticacion(string token, string sign, long cuit)
@@ -453,6 +568,159 @@ namespace LogisticaFacturacion.ArcaPilot
                 numeroComprobante,
                 errores,
                 eventos);
+        }
+
+        private static CondicionesIvaReceptorConsultaResult ExtraerCondicionesIvaReceptor(
+            XmlDocument documento)
+        {
+            XmlNamespaceManager ns = CrearNamespaces(documento);
+            XmlNode respuesta = ObtenerNodoUnico(documento,
+                "/soap:Envelope/soap:Body/wsfe:FEParamGetCondicionIvaReceptorResponse", ns,
+                "La respuesta SOAP no contiene exactamente un FEParamGetCondicionIvaReceptorResponse.");
+            XmlNode resultado = ObtenerNodoUnico(respuesta,
+                "wsfe:FEParamGetCondicionIvaReceptorResult", ns,
+                "La respuesta no contiene exactamente un FEParamGetCondicionIvaReceptorResult.");
+            WsfeMensaje[] errores = LeerMensajes(resultado, "Errors", "Err", ns);
+            WsfeMensaje[] eventos = LeerMensajes(resultado, "Events", "Evt", ns);
+            var condiciones = new List<CondicionIvaReceptor>();
+            XmlNode resultGet = resultado.SelectSingleNode("wsfe:ResultGet", ns);
+
+            if (resultGet == null && errores.Length == 0)
+                throw new Wsfev1InvalidResponseException("La consulta de condición IVA no contiene ResultGet.");
+
+            if (resultGet != null)
+            {
+                foreach (XmlNode nodo in resultGet.SelectNodes("wsfe:CondicionIvaReceptor", ns))
+                {
+                    int id = ObtenerIntObligatorio(nodo, "Id", ns);
+                    string desc = ObtenerTextoObligatorioUnico(nodo, "Desc", ns);
+                    string clase = ObtenerTextoObligatorioUnico(nodo, "Cmp_Clase", ns);
+                    condiciones.Add(new CondicionIvaReceptor(id, desc, clase));
+                }
+            }
+
+            return new CondicionesIvaReceptorConsultaResult(condiciones.ToArray(), errores, eventos);
+        }
+
+        private static FeCaeResultado ExtraerCaeResultado(XmlDocument documento)
+        {
+            XmlNamespaceManager ns = CrearNamespaces(documento);
+            XmlNode respuesta = ObtenerNodoUnico(documento,
+                "/soap:Envelope/soap:Body/wsfe:FECAESolicitarResponse", ns,
+                "La respuesta SOAP no contiene exactamente un FECAESolicitarResponse.");
+            XmlNode resultado = ObtenerNodoUnico(respuesta, "wsfe:FECAESolicitarResult", ns,
+                "FECAESolicitarResponse no contiene exactamente un FECAESolicitarResult.");
+            WsfeMensaje[] errores = LeerMensajes(resultado, "Errors", "Err", ns);
+            WsfeMensaje[] eventos = LeerMensajes(resultado, "Events", "Evt", ns);
+            XmlNode cab = resultado.SelectSingleNode("wsfe:FeCabResp", ns);
+            if (cab == null)
+                throw new Wsfev1InvalidResponseException("FECAESolicitarResult no contiene FeCabResp.");
+
+            int ptoVta = ObtenerIntObligatorio(cab, "PtoVta", ns);
+            int cbteTipo = ObtenerIntObligatorio(cab, "CbteTipo", ns);
+            int cantReg = ObtenerIntObligatorio(cab, "CantReg", ns);
+            string fchProceso = ObtenerTextoObligatorioUnico(cab, "FchProceso", ns);
+            string resultadoCab = ObtenerTextoObligatorioUnico(cab, "Resultado", ns);
+            var detalles = new List<FeCaeDetalleResultado>();
+            XmlNode contenedor = resultado.SelectSingleNode("wsfe:FeDetResp", ns);
+            if (contenedor != null)
+            {
+                foreach (XmlNode det in contenedor.SelectNodes("wsfe:FECAEDetResponse", ns))
+                {
+                    detalles.Add(new FeCaeDetalleResultado(
+                        ObtenerIntObligatorio(det, "Concepto", ns),
+                        ObtenerIntObligatorio(det, "DocTipo", ns),
+                        ObtenerLongObligatorio(det, "DocNro", ns),
+                        ObtenerLongObligatorio(det, "CbteDesde", ns),
+                        ObtenerLongObligatorio(det, "CbteHasta", ns),
+                        ObtenerTextoOpcionalUnico(det, "CbteFch", ns),
+                        ObtenerTextoOpcionalUnico(det, "Resultado", ns),
+                        ObtenerTextoOpcionalUnico(det, "CAE", ns),
+                        ObtenerTextoOpcionalUnico(det, "CAEFchVto", ns),
+                        LeerMensajes(det, "Observaciones", "Obs", ns)));
+                }
+            }
+
+            return new FeCaeResultado(ptoVta, cbteTipo, cantReg, fchProceso,
+                resultadoCab, detalles.ToArray(), errores, eventos);
+        }
+
+        private static ComprobanteConsultaResult ExtraerComprobanteConsulta(XmlDocument documento)
+        {
+            XmlNamespaceManager ns = CrearNamespaces(documento);
+            XmlNode respuesta = ObtenerNodoUnico(documento,
+                "/soap:Envelope/soap:Body/wsfe:FECompConsultarResponse", ns,
+                "La respuesta SOAP no contiene exactamente un FECompConsultarResponse.");
+            XmlNode resultado = ObtenerNodoUnico(respuesta, "wsfe:FECompConsultarResult", ns,
+                "FECompConsultarResponse no contiene exactamente un FECompConsultarResult.");
+            WsfeMensaje[] errores = LeerMensajes(resultado, "Errors", "Err", ns);
+            WsfeMensaje[] eventos = LeerMensajes(resultado, "Events", "Evt", ns);
+            XmlNode det = resultado.SelectSingleNode("wsfe:ResultGet", ns);
+            if (det == null)
+                return new ComprobanteConsultaResult(null, errores, eventos);
+
+            var comprobante = new ComprobanteConsultado(
+                ObtenerIntObligatorio(det, "Concepto", ns),
+                ObtenerIntObligatorio(det, "DocTipo", ns),
+                ObtenerLongObligatorio(det, "DocNro", ns),
+                ObtenerLongObligatorio(det, "CbteDesde", ns),
+                ObtenerLongObligatorio(det, "CbteHasta", ns),
+                ObtenerTextoOpcionalUnico(det, "CbteFch", ns),
+                ObtenerDecimalObligatorio(det, "ImpTotal", ns),
+                ObtenerDecimalObligatorio(det, "ImpTotConc", ns),
+                ObtenerDecimalObligatorio(det, "ImpNeto", ns),
+                ObtenerDecimalObligatorio(det, "ImpOpEx", ns),
+                ObtenerDecimalObligatorio(det, "ImpTrib", ns),
+                ObtenerDecimalObligatorio(det, "ImpIVA", ns),
+                ObtenerTextoOpcionalUnico(det, "FchServDesde", ns),
+                ObtenerTextoOpcionalUnico(det, "FchServHasta", ns),
+                ObtenerTextoOpcionalUnico(det, "FchVtoPago", ns),
+                ObtenerTextoObligatorioUnico(det, "MonId", ns),
+                ObtenerDecimalObligatorio(det, "MonCotiz", ns),
+                ObtenerTextoOpcionalUnico(det, "Resultado", ns),
+                ObtenerTextoOpcionalUnico(det, "CodAutorizacion", ns),
+                ObtenerTextoOpcionalUnico(det, "EmisionTipo", ns),
+                ObtenerTextoOpcionalUnico(det, "FchVto", ns),
+                ObtenerTextoOpcionalUnico(det, "FchProceso", ns),
+                ObtenerIntObligatorio(det, "PtoVta", ns),
+                ObtenerIntObligatorio(det, "CbteTipo", ns),
+                LeerMensajes(det, "Observaciones", "Obs", ns));
+            return new ComprobanteConsultaResult(comprobante, errores, eventos);
+        }
+
+        private static XmlNamespaceManager CrearNamespaces(XmlDocument documento)
+        {
+            var ns = new XmlNamespaceManager(documento.NameTable);
+            ns.AddNamespace("soap", SoapEnvelopeNamespace);
+            ns.AddNamespace("wsfe", Wsfev1Namespace);
+            return ns;
+        }
+
+        private static int ObtenerIntObligatorio(XmlNode padre, string nombre, XmlNamespaceManager ns)
+        {
+            long valor = ObtenerLongObligatorio(padre, nombre, ns);
+            if (valor < int.MinValue || valor > int.MaxValue)
+                throw new Wsfev1InvalidResponseException("El elemento " + nombre + " está fuera de rango.");
+            return (int)valor;
+        }
+
+        private static long ObtenerLongObligatorio(XmlNode padre, string nombre, XmlNamespaceManager ns)
+        {
+            string texto = ObtenerTextoObligatorioUnico(padre, nombre, ns);
+            long valor;
+            if (!long.TryParse(texto, NumberStyles.Integer, CultureInfo.InvariantCulture, out valor))
+                throw new Wsfev1InvalidResponseException("El elemento " + nombre + " no es un entero válido.");
+            return valor;
+        }
+
+        private static decimal ObtenerDecimalObligatorio(XmlNode padre, string nombre, XmlNamespaceManager ns)
+        {
+            string texto = ObtenerTextoObligatorioUnico(padre, nombre, ns);
+            decimal valor;
+            if (!decimal.TryParse(texto, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out valor))
+                throw new Wsfev1InvalidResponseException("El elemento " + nombre + " no es un decimal válido.");
+            return valor;
         }
 
         private static TipoComprobante[] LeerTiposComprobante(
@@ -1064,6 +1332,148 @@ namespace LogisticaFacturacion.ArcaPilot
         public int Codigo { get; private set; }
 
         public string Mensaje { get; private set; }
+    }
+
+    internal sealed class CondicionesIvaReceptorConsultaResult
+    {
+        public CondicionesIvaReceptorConsultaResult(CondicionIvaReceptor[] condiciones,
+            WsfeMensaje[] errores, WsfeMensaje[] eventos)
+        { Condiciones = condiciones; Errores = errores; Eventos = eventos; }
+        public CondicionIvaReceptor[] Condiciones { get; private set; }
+        public WsfeMensaje[] Errores { get; private set; }
+        public WsfeMensaje[] Eventos { get; private set; }
+    }
+
+    internal sealed class CondicionIvaReceptor
+    {
+        public CondicionIvaReceptor(int id, string descripcion, string claseComprobante)
+        { Id = id; Descripcion = descripcion; ClaseComprobante = claseComprobante; }
+        public int Id { get; private set; }
+        public string Descripcion { get; private set; }
+        public string ClaseComprobante { get; private set; }
+    }
+
+    internal sealed class FeCaeSolicitud
+    {
+        public int PuntoVenta { get; set; }
+        public int TipoComprobante { get; set; }
+        public int Concepto { get; set; }
+        public int DocTipo { get; set; }
+        public long DocNro { get; set; }
+        public int CondicionIvaReceptorId { get; set; }
+        public long NumeroComprobante { get; set; }
+        public string Fecha { get; set; }
+        public decimal ImporteTotal { get; set; }
+        public decimal ImporteNoGravado { get; set; }
+        public decimal ImporteNeto { get; set; }
+        public decimal ImporteExento { get; set; }
+        public decimal ImporteTributos { get; set; }
+        public decimal ImporteIva { get; set; }
+        public string FechaServicioDesde { get; set; }
+        public string FechaServicioHasta { get; set; }
+        public string FechaVencimientoPago { get; set; }
+        public string Moneda { get; set; }
+        public decimal CotizacionMoneda { get; set; }
+
+        public void Validar()
+        {
+            if (PuntoVenta <= 0 || TipoComprobante <= 0 || Concepto <= 0 ||
+                DocTipo < 0 || DocNro < 0 || CondicionIvaReceptorId <= 0 || NumeroComprobante <= 0)
+                throw new InvalidOperationException("La solicitud de CAE contiene identificadores inválidos.");
+            if (string.IsNullOrWhiteSpace(Fecha) || string.IsNullOrWhiteSpace(FechaServicioDesde) ||
+                string.IsNullOrWhiteSpace(FechaServicioHasta) || string.IsNullOrWhiteSpace(FechaVencimientoPago) ||
+                string.IsNullOrWhiteSpace(Moneda))
+                throw new InvalidOperationException("La solicitud de CAE contiene fechas o moneda vacías.");
+            if (ImporteTotal < 0 || ImporteNoGravado < 0 || ImporteNeto < 0 || ImporteExento < 0 ||
+                ImporteTributos < 0 || ImporteIva < 0 || CotizacionMoneda <= 0)
+                throw new InvalidOperationException("La solicitud de CAE contiene importes inválidos.");
+        }
+    }
+
+    internal sealed class FeCaeResultado
+    {
+        public FeCaeResultado(int pv, int tipo, int cant, string fecha, string resultado,
+            FeCaeDetalleResultado[] detalles, WsfeMensaje[] errores, WsfeMensaje[] eventos)
+        { PuntoVenta = pv; TipoComprobante = tipo; CantidadRegistros = cant; FechaProceso = fecha;
+          Resultado = resultado; Detalles = detalles; Errores = errores; Eventos = eventos; }
+        public int PuntoVenta { get; private set; }
+        public int TipoComprobante { get; private set; }
+        public int CantidadRegistros { get; private set; }
+        public string FechaProceso { get; private set; }
+        public string Resultado { get; private set; }
+        public FeCaeDetalleResultado[] Detalles { get; private set; }
+        public WsfeMensaje[] Errores { get; private set; }
+        public WsfeMensaje[] Eventos { get; private set; }
+    }
+
+    internal sealed class FeCaeDetalleResultado
+    {
+        public FeCaeDetalleResultado(int concepto, int docTipo, long docNro, long desde, long hasta,
+            string fecha, string resultado, string cae, string vencimiento, WsfeMensaje[] observaciones)
+        { Concepto = concepto; DocTipo = docTipo; DocNro = docNro; CbteDesde = desde; CbteHasta = hasta;
+          Fecha = fecha; Resultado = resultado; Cae = cae; VencimientoCae = vencimiento; Observaciones = observaciones; }
+        public int Concepto { get; private set; }
+        public int DocTipo { get; private set; }
+        public long DocNro { get; private set; }
+        public long CbteDesde { get; private set; }
+        public long CbteHasta { get; private set; }
+        public string Fecha { get; private set; }
+        public string Resultado { get; private set; }
+        public string Cae { get; private set; }
+        public string VencimientoCae { get; private set; }
+        public WsfeMensaje[] Observaciones { get; private set; }
+    }
+
+    internal sealed class ComprobanteConsultaResult
+    {
+        public ComprobanteConsultaResult(ComprobanteConsultado comprobante, WsfeMensaje[] errores, WsfeMensaje[] eventos)
+        { Comprobante = comprobante; Errores = errores; Eventos = eventos; }
+        public ComprobanteConsultado Comprobante { get; private set; }
+        public WsfeMensaje[] Errores { get; private set; }
+        public WsfeMensaje[] Eventos { get; private set; }
+    }
+
+    internal sealed class ComprobanteConsultado
+    {
+        public ComprobanteConsultado(int concepto, int docTipo, long docNro, long desde, long hasta,
+            string fecha, decimal total, decimal noGravado, decimal neto, decimal exento,
+            decimal tributos, decimal iva, string servicioDesde, string servicioHasta,
+            string vencimientoPago, string moneda, decimal cotizacion,
+            string resultado, string autorizacion, string emision,
+            string vencimiento, string proceso, int pv, int tipo, WsfeMensaje[] observaciones)
+        { Concepto=concepto; DocTipo=docTipo; DocNro=docNro; CbteDesde=desde; CbteHasta=hasta;
+          Fecha=fecha; ImporteTotal=total; ImporteNoGravado=noGravado; ImporteNeto=neto;
+          ImporteExento=exento; ImporteTributos=tributos; ImporteIva=iva;
+          FechaServicioDesde=servicioDesde; FechaServicioHasta=servicioHasta;
+          FechaVencimientoPago=vencimientoPago; Moneda=moneda; Cotizacion=cotizacion;
+          Resultado=resultado; CodigoAutorizacion=autorizacion;
+          EmisionTipo=emision; FechaVencimiento=vencimiento; FechaProceso=proceso; PuntoVenta=pv;
+          TipoComprobante=tipo; Observaciones=observaciones; }
+        public int Concepto { get; private set; }
+        public int DocTipo { get; private set; }
+        public long DocNro { get; private set; }
+        public long CbteDesde { get; private set; }
+        public long CbteHasta { get; private set; }
+        public string Fecha { get; private set; }
+        public decimal ImporteTotal { get; private set; }
+        public decimal ImporteNoGravado { get; private set; }
+        public decimal ImporteNeto { get; private set; }
+        public decimal ImporteExento { get; private set; }
+        public decimal ImporteTributos { get; private set; }
+        public decimal ImporteIva { get; private set; }
+        public string FechaServicioDesde { get; private set; }
+        public string FechaServicioHasta { get; private set; }
+        public string FechaVencimientoPago { get; private set; }
+        public string Moneda { get; private set; }
+        public decimal Cotizacion { get; private set; }
+        public string Resultado { get; private set; }
+        public string CodigoAutorizacion { get; private set; }
+        public string EmisionTipo { get; private set; }
+        public string FechaVencimiento { get; private set; }
+        public string FechaProceso { get; private set; }
+        public int PuntoVenta { get; private set; }
+        public int TipoComprobante { get; private set; }
+        public WsfeMensaje[] Observaciones { get; private set; }
     }
 
     internal sealed class Wsfev1TransportException : Exception

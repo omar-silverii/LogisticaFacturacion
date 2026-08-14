@@ -1,0 +1,316 @@
+CONTEXTPACK — LOGISTICAFacturacion / ARCA PILOT
+Cierre de jornada: 14/08/2026
+Proyecto: LogisticaFacturacion.ArcaPilot
+Tecnología: C# / .NET Framework 4.8 / Visual Studio 2022
+Ambiente fiscal activo: HOMOLOGACIÓN
+
+============================================================
+1. MÉTODO PERMANENTE DE TRABAJO
+============================================================
+
+- El desarrollo se realiza sobre el repositorio local mediante Codex.
+- ChatGPT actúa como ingeniero del sistema: analiza, investiga cuando corresponde, diseña la solución, prepara prompts precisos para Codex y revisa los archivos reales modificados antes de indicar una ejecución.
+- La fuente de verdad del código es el estado real más reciente del repositorio/archivos entregados, no recuerdos informales del chat.
+- No inventar clases, métodos, archivos, tablas ni comportamiento.
+- No modificar arquitectura o áreas cerradas sin evidencia/necesidad.
+- Los cambios deben ser incrementales, profesionales y validados de punta a punta.
+- Nunca afirmar que un hito está APROBADO sin una prueba real o local explícita según corresponda.
+- Para ARCA: homologación solamente hasta nueva decisión explícita.
+- Nunca registrar ni exponer PFX, contraseña, clave privada, Token, Sign, CMS, clave fiscal ni CUIT completa.
+- No reintentar FECAESolicitar ante incertidumbre; recuperar por FECompConsultar sobre el mismo número.
+- El usuario no debe aprender sintaxis artificial para caracteres: el sistema debe aceptar texto humano Unicode normal.
+
+============================================================
+2. ESTADO GENERAL VALIDADO
+============================================================
+
+H1.1 PFX: APROBADO
+H1.2 TRA/CMS: APROBADO
+H1.3 WSAA LoginCms homologación: APROBADO
+H1.4 WSFEv1 FEDummy homologación: APROBADO
+H1.5 FEParamGetPtosVenta: devolvió inicialmente 502 Sin Resultados; no se falseó.
+H1.5b FEParamGetTiposCbte: APROBADO
+H1.6 FECompUltimoAutorizado: APROBADO
+H1.7 primera FECAESolicitar real en homologación: APROBADO
+H1.8 FECompConsultar independiente del comprobante emitido: APROBADO
+H1.9A QR fiscal ARCA: APROBADO
+H1.9B PDF profesional Factura C con Mdoc.dll: APROBADO
+H2.1 modelo SolicitudFacturacion/BorradorFactura: APROBADO
+H2.2 decisión humana CONFIRMAR/RECHAZAR/CANCELAR: APROBADO
+H2.3 SolicitudFiscalPreparada: APROBADO
+H2.4A cache TA WSAA local cifrado DPAPI: APROBADO
+H2.4B reutilización real TA WSAA entre procesos: APROBADO
+H2.5 FeCaeSolicitudAdapter: APROBADO
+H2.6A preflight real sin emisión: APROBADO
+H2.6B emisión supervisada durable: IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN
+
+============================================================
+3. DATOS ARCA DEL PILOTO
+============================================================
+
+- Servicio WSAA: wsfe
+- Punto de venta: 4
+- Factura C: CbteTipo 11
+- Concepto: Servicios
+- Receptor de prueba: Consumidor Final
+- DocTipo: 99
+- DocNro: 0
+- CondicionIVAReceptorId: 5
+- Moneda: PES
+- Cotización: 1
+- El CUIT del emisor se obtiene del certificado y no se registra completo.
+- El primer comprobante autorizado de H1.7 fue el número 1.
+- H2.6A observó al número 2 sólo como candidato; H2.6B debe consultar nuevamente FECompUltimoAutorizado bajo mutex antes de cada eventual emisión.
+
+============================================================
+4. PDF / QR / MDOC
+============================================================
+
+- Se usa Mdoc.dll 2.0.0 para PDF; NO PDFsharp.
+- Mdoc.dll está referenciada localmente desde Lib\Mdoc.dll.
+- H1.9B generó una Factura C A4 de una página con:
+  encabezado de homologación,
+  emisor,
+  receptor,
+  detalle,
+  totales,
+  Transparencia Fiscal,
+  QR ARCA,
+  CAE,
+  pie.
+- El QR fiscal H1.9A fue validado antes y luego reutilizado en H1.9B.
+- La salida de homologación debe quedar claramente identificada como documento de prueba.
+- Datos ficticios del emisor para homologación que deben conservarse iguales mientras dure el piloto:
+  Razón social: Logística Piloto Homologación
+  Domicilio comercial: Av. de Prueba 1234, Ciudad Autónoma de Buenos Aires
+  Ingresos Brutos / Convenio Multilateral / condición: No corresponde - Homologación
+  Fecha inicio actividades: 01/01/2020
+- Estos datos son ficticios deliberadamente porque el certificado usado pertenece a una persona y no a una empresa real.
+
+============================================================
+5. H2.6B — ARQUITECTURA DURABLE ACTUAL
+============================================================
+
+Objetivo:
+Emitir una Factura C real en homologación usando el circuito H2 nuevo, con protección ante duplicados e incertidumbre.
+
+Store durable:
+%LOCALAPPDATA%\LogisticaFacturacion\ArcaPilot\EmisionesPiloto
+
+Protección:
+- Un archivo cifrado DPAPI CurrentUser por operación.
+- Escritura temporal + reemplazo.
+- Relectura obligatoria.
+- Registro corrupto bloquea nuevas emisiones y no se elimina automáticamente.
+- Mutex por ambiente/PV/tipo.
+- Segunda inspección del store bajo mutex.
+- Nueva consulta FECompUltimoAutorizado bajo mutex.
+- Segunda barrera humana exacta: EMITIR.
+- Se guarda ENVIANDO antes de FECAESolicitar.
+- Sólo existe una llamada FECAESolicitar en la ruta activa H2.6B.
+- No hay retry de FECAESolicitar.
+- Respuesta incierta/inconsistente => INDETERMINADA.
+- INDETERMINADA se resuelve mediante FECompConsultar del mismo PV/tipo/número.
+- Éxito => AUTORIZADA_PENDIENTE_DOCUMENTO.
+- Mientras exista AUTORIZADA_PENDIENTE_DOCUMENTO no se solicita otra factura; H2.6C deberá generar documento final y completar la operación.
+
+Estados relevantes:
+ENVIANDO
+INDETERMINADA
+AUTORIZADA_PENDIENTE_DOCUMENTO
+RECHAZADA
+
+============================================================
+6. HARDENING H2.6B REALIZADO HOY
+============================================================
+
+H2.6B1 — rechazo ARCA coherente
+- Un rechazo sólo pasa a RECHAZADA si corresponde inequívocamente al request enviado.
+- Una respuesta R incoherente no libera el número: entra a INDETERMINADA y recuperación.
+- La relectura ENVIANDO también compara identidad, evidencia humana, datos comerciales y fiscales.
+
+H2.6B2 — diagnóstico seguro
+- La primera prueba con EMITIR falló antes de REGISTRO DURABLE: ENVIANDO.
+- El catch genérico ocultaba el tipo de excepción.
+- Se agregó diagnóstico sanitizado.
+- Store real inspeccionado: sin op-*.dat y sin temporales.
+- Diagnóstico offline Guardar→Leer→Comparar funcionó.
+
+H2.6B3 — validación XML estricta
+- Segunda prueba real reveló:
+  ArgumentException: valor hexadecimal 0x00 es un carácter no válido.
+- Se detectó U+0000 en texto antes de serializar.
+- El store valida todos los strings antes de XML.
+- No se eliminan ni reemplazan caracteres silenciosamente.
+- Validación de persistibilidad se ejecuta antes de mostrar EMITIR.
+
+H2.6B4 — validación en el borde
+- TextoFacturacionValidator valida temprano.
+- SolicitudFacturacion y ReceptorFacturacion validan independientemente de la consola.
+- U+0000 queda bloqueado antes de PFX/TA/mutex/ARCA.
+
+H2.6B5 — Unicode canónico
+- Se creó TextoFacturacionNormalizer.
+- Valida → Normalize(NormalizationForm.FormC / NFC) → vuelve a validar.
+- Se preservan acentos, ñ, diéresis, apóstrofos, &, guiones, etc.
+- Pruebas offline aprobaron:
+  Córdoba
+  O'Connor
+  O’Connor
+  Pingüino
+  José Pérez
+  Muñoz & Hijos
+  Camión Nº 1
+  García-López
+  D'Ángelo
+- U+0000 sigue bloqueado.
+- Configurar Console.InputEncoding=UTF-8 no resolvió por sí solo el problema de la consola de depuración de Visual Studio.
+
+H2.6B6 — lectura Unicode nativa Windows
+- Se creó ConsolaUnicodeReader.cs.
+- Usa P/Invoke mínimo:
+  GetStdHandle
+  GetConsoleMode
+  ReadConsoleW
+- Consola real: lee UTF-16 nativo mediante ReadConsoleW.
+- El string se construye exclusivamente con charsRead.
+- Sólo retira CR/LF finales.
+- Entrada redirigida: usa Console.In.ReadLine.
+- Las lecturas interactivas por línea de Program.cs pasan por ConsolaUnicodeReader.
+- La contraseña NO cambió: continúa con Console.ReadKey(true) y SecureString.
+- Se mantienen NFC, validadores y store durable.
+
+============================================================
+7. PRUEBA INTERACTIVA FINAL DE H2.6B6 — VALIDADA
+============================================================
+
+Prueba realizada desde Visual Studio el 14/08/2026.
+
+Importe:
+180000
+
+Descripción:
+Viaje Córdoba - O'Connor - Pingüino - José Muñoz & Hijos
+
+Condición:
+Contado
+
+Resultado:
+- La descripción fue capturada y mostrada completa.
+- Se conservaron correctamente:
+  ó
+  apóstrofo ASCII
+  ü
+  é
+  ñ
+  &
+- SOLICITUD: VALIDADA.
+- BORRADOR generado correctamente.
+- Se eligió 3 - CANCELAR SIN DECISIÓN.
+- DECISIÓN HUMANA: CANCELADA SIN DECISIÓN.
+- EMISIÓN: BLOQUEADA POR DECISIÓN DE NEGOCIO.
+- FECAESolicitar: NO INVOCADO.
+- RESULTADO H2.6B: APROBADO SIN EMISIÓN.
+- Código de salida 0.
+- No se pidió PFX ni se tocó ARCA en esta prueba.
+
+Conclusión:
+H2.6B6 queda VALIDADO INTERACTIVAMENTE.
+El problema de captura Unicode de la consola quedó resuelto.
+H2.6B completo todavía NO está aprobado porque falta la prueba final de emisión supervisada durable.
+
+============================================================
+8. ESTADO EXACTO AL CIERRE
+============================================================
+
+- No existe una operación H2.6B autorizada pendiente de documento proveniente de la nueva arquitectura.
+- Las ejecuciones fallidas anteriores no alcanzaron FECAESolicitar y no dejaron un registro durable real pendiente.
+- Unicode de consola ya funciona con caracteres humanos reales.
+- H2.6B sigue:
+  IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN.
+- No avanzar todavía a H2.6C hasta cerrar H2.6B.
+
+============================================================
+9. PRÓXIMO PASO RECOMENDADO
+============================================================
+
+Primero revisar en el ZIP/repositorio real más reciente:
+- AGENTS.md
+- docs/PROJECT_STATUS.md
+- Program.cs
+- ConsolaUnicodeReader.cs
+- TextoFacturacionValidator.cs
+- TextoFacturacionNormalizer.cs
+- OperacionEmisionPiloto.cs
+- OperacionEmisionStore.cs
+- WsaaTicketProvider.cs
+- FeCaeSolicitudAdapter.cs
+- Wsfev1HomologacionClient.cs
+- .csproj
+
+Luego:
+
+PRUEBA A — última barrera sin emisión
+Usar:
+Importe: 185000
+Descripción: Viaje Rosario - Córdoba
+Condición: Contado
+Confirmar borrador: 1
+
+Continuar con PFX/TA/mutex/FECompUltimoAutorizado.
+
+Al llegar a:
+Para continuar escriba exactamente EMITIR:
+
+escribir:
+CANCELAR
+
+Validar:
+- no PERSISTENCIA PREVIA bloqueada;
+- no U+0000;
+- número recalculado por ARCA;
+- COMPROBANTE EMITIDO: NO;
+- REGISTRO DE EMISIÓN: NO CREADO;
+- FECAESolicitar no invocado.
+
+PRUEBA B — emisión definitiva H2.6B
+Sólo si PRUEBA A es correcta:
+repetir mismos datos;
+volver a consultar ARCA;
+escribir exactamente EMITIR.
+
+Esperado normal:
+REGISTRO DURABLE: ENVIANDO
+FECAESolicitar: INVOCADO UNA VEZ
+ARCA: AUTORIZADA
+CAE: RECIBIDO Y VALIDADO
+ESTADO DURABLE: AUTORIZADA_PENDIENTE_DOCUMENTO
+QR: NO GENERADO
+PDF: NO GENERADO
+RESULTADO H2.6B: APROBADO
+
+Si aparece INDETERMINADA:
+NO reemitir.
+Dejar que el circuito recupere mediante FECompConsultar.
+
+Después de autorización:
+hacer una segunda ejecución controlada para demostrar que AUTORIZADA_PENDIENTE_DOCUMENTO bloquea una nueva factura.
+
+Recién entonces:
+cerrar H2.6B como APROBADO
+y diseñar H2.6C (documentación final QR/PDF + COMPLETADA).
+
+============================================================
+10. REGLA UNICODE PERMANENTE
+============================================================
+
+Para cualquier fuente externa futura (consola, Gmail, archivos, APIs):
+- decodificar correctamente en el adaptador de entrada;
+- normalizar Unicode NFC;
+- validar caracteres;
+- conservar el texto humano;
+- NO pedir escapes al usuario;
+- NO eliminar/modificar caracteres silenciosamente;
+- codificar/escapar sólo en la frontera técnica de salida (XML/JSON/PDF/QR/etc.).
+
+FIN DEL CONTEXTPACK

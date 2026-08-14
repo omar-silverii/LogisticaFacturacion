@@ -1,0 +1,163 @@
+PROMPT DE ARRANQUE — PRÓXIMA SESIÓN
+Proyecto: LogisticaFacturacion.ArcaPilot
+Fecha de continuidad: posterior al cierre 14/08/2026
+
+Quiero continuar el proyecto de facturación electrónica ARCA exactamente desde el estado del ContextPack de cierre más reciente.
+
+MÉTODO OBLIGATORIO
+
+1. Leer primero el ContextPack completo.
+2. Tomar el repositorio/ZIP/archivos reales más recientes como única fuente de verdad del código.
+3. Inspeccionar los archivos reales antes de proponer cambios.
+4. No asumir que algo está implementado sólo porque fue mencionado en el chat.
+5. No inventar clases, métodos, archivos o comportamiento.
+6. Actuar como ingeniero del sistema: detectar riesgos, proponer el camino profesional y discutir decisiones importantes antes de implementar.
+7. El desarrollo se ejecuta mediante Codex sobre el repositorio local. ChatGPT diseña, prepara el prompt para Codex y revisa sus cambios reales antes de ejecutar.
+8. HOMOLOGACIÓN solamente. No introducir URLs ni comportamiento de producción.
+9. Nunca registrar/exponer PFX, contraseña, Token, Sign, CMS, clave privada, clave fiscal ni CUIT completa.
+
+ESTADO VALIDADO AL CIERRE
+
+- H1.1–H1.9B: cerrados según PROJECT_STATUS.
+- H2.1–H2.6A: APROBADOS.
+- H2.6B: IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN.
+- H2.6B1/B2/B3/B4/B5/B6 implementados.
+- H2.6B6 fue validado interactivamente desde Visual Studio.
+
+Prueba Unicode validada:
+Importe: 180000
+Descripción:
+Viaje Córdoba - O'Connor - Pingüino - José Muñoz & Hijos
+Condición: Contado
+Selección: 3 - CANCELAR SIN DECISIÓN
+
+Resultado:
+- texto Unicode completo preservado;
+- solicitud válida;
+- borrador correcto;
+- decisión cancelada;
+- FECAESolicitar no invocado;
+- resultado H2.6B aprobado sin emisión;
+- código de salida 0.
+
+ARQUITECTURA UNICODE ACTUAL
+
+- ConsolaUnicodeReader usa ReadConsoleW / UTF-16 nativo para consola Windows real.
+- Construye strings sólo con charsRead.
+- Sólo retira CR/LF.
+- Entrada redirigida usa Console.In.ReadLine.
+- TextoFacturacionNormalizer aplica NFC.
+- TextoFacturacionValidator bloquea U+0000 y otros caracteres inválidos.
+- SolicitudFacturacion/ReceptorFacturacion normalizan independientemente de la consola.
+- OperacionEmisionStore conserva validación final independiente.
+- Contraseña sigue usando Console.ReadKey(true) / SecureString.
+- No existe sintaxis artificial DCODE[] ni escapes exigidos al usuario.
+
+ARQUITECTURA H2.6B QUE NO DEBE ROMPERSE
+
+- Store durable cifrado DPAPI CurrentUser.
+- Carpeta %LOCALAPPDATA%\LogisticaFacturacion\ArcaPilot\EmisionesPiloto.
+- Corrupción bloquea y no se borra automáticamente.
+- Mutex por ambiente/PV/tipo.
+- Segunda inspección del store bajo mutex.
+- FECompUltimoAutorizado se consulta nuevamente bajo mutex.
+- El número candidato no se reserva previamente.
+- Segunda barrera humana exacta EMITIR.
+- Persistibilidad validada antes de mostrar EMITIR.
+- Después de EMITIR:
+  crear operación definitiva
+  → guardar ENVIANDO
+  → releer
+  → validar snapshot completo
+  → mostrar REGISTRO DURABLE: ENVIANDO
+  → una única llamada FECAESolicitar.
+- No hay retry FECAESolicitar.
+- Incertidumbre => INDETERMINADA.
+- Recuperación => FECompConsultar del mismo número.
+- Éxito => AUTORIZADA_PENDIENTE_DOCUMENTO.
+- Mientras exista AUTORIZADA_PENDIENTE_DOCUMENTO, no emitir otra factura.
+- H2.6B no genera QR ni PDF.
+- H2.6C se hará sólo después de cerrar H2.6B.
+
+DATOS DE LA PRÓXIMA PRUEBA
+
+Factura C
+PV 4
+Concepto Servicios
+Consumidor Final
+DocTipo 99
+DocNro 0
+CondicionIVAReceptorId 5
+Importe: 185000
+Descripción: Viaje Rosario - Córdoba
+Condición: Contado
+Moneda: PES
+Cotización: 1
+
+ORDEN DE TRABAJO
+
+A. Revisar primero los archivos reales relevantes:
+- AGENTS.md
+- docs/PROJECT_STATUS.md
+- Program.cs
+- ConsolaUnicodeReader.cs
+- TextoFacturacionValidator.cs
+- TextoFacturacionNormalizer.cs
+- OperacionEmisionPiloto.cs
+- OperacionEmisionStore.cs
+- WsaaTicketProvider.cs
+- FeCaeSolicitudAdapter.cs
+- Wsfev1HomologacionClient.cs
+- .csproj
+
+B. Confirmar que el repositorio refleja el cierre:
+- H2.6B6 implementado;
+- Unicode interactivo validado;
+- H2.6B todavía no marcado APROBADO;
+- no operación crítica inesperada en EmisionesPiloto.
+
+C. No implementar nada nuevo si el código está coherente.
+
+D. Realizar primero una prueba controlada hasta la segunda barrera:
+- importe 185000;
+- descripción Viaje Rosario - Córdoba;
+- Contado;
+- confirmar borrador 1;
+- usar PFX;
+- dejar que reutilice/obtenga TA;
+- adquirir mutex;
+- consultar FECompUltimoAutorizado;
+- validar persistibilidad;
+- al pedir EMITIR, escribir CANCELAR.
+
+Objetivo:
+demostrar que Unicode y persistibilidad pasan con los datos reales del comprobante y que se puede abortar sin crear registro ni llamar FECAESolicitar.
+
+E. Si D sale exactamente bien, entonces realizar la emisión real H2.6B en una ejecución nueva con los mismos datos y escribir EMITIR.
+
+F. Si la emisión termina AUTORIZADA_PENDIENTE_DOCUMENTO:
+NO avanzar directamente a H2.6C.
+Primero ejecutar de nuevo para demostrar que la operación pendiente bloquea una nueva emisión.
+
+G. Sólo después:
+documentar H2.6B como APROBADO y diseñar H2.6C.
+
+REGLAS DE ERROR
+
+- Si aparece INDETERMINADA: NO reemitir.
+- Si hay registro corrupto: NO borrarlo.
+- Si el store no puede guardar/releer: NO emitir.
+- Si una respuesta ARCA es incoherente: recuperar por FECompConsultar.
+- Si cualquier texto no es válido: bloquearlo; nunca limpiar silenciosamente.
+- No afirmar emisión si no aparece evidencia real de FECAESolicitar/resultado.
+- No afirmar no-emisión si el estado queda incierto; usar recuperación.
+
+AL CIERRE DE LA PRÓXIMA JORNADA
+
+Generar:
+1. ContextPack completo actualizado.
+2. Prompt de arranque de la siguiente sesión.
+3. Mantener PROJECT_STATUS.md como estado técnico/hitos.
+4. Mantener AGENTS.md sólo con reglas permanentes de trabajo/arquitectura, no como diario de sesión.
+
+FIN DEL PROMPT

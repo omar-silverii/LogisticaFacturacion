@@ -13,3 +13,11 @@
 - No ejecutar llamadas reales a ARCA con credenciales sin autorización explícita del usuario.
 - Antes de implementar un nuevo hito importante, revisar `docs/PROJECT_STATUS.md`.
 - Mantener compatibles y disponibles los hitos anteriores, salvo que exista una razón explícita para cambiarlos.
+
+## Regla Unicode permanente
+
+- Toda entrada externa debe decodificarse correctamente en su adaptador y normalizarse mediante Unicode NFC.
+- Preservar el texto humano válido, incluidos acentos, `ñ`, diéresis, apóstrofos y demás símbolos admitidos.
+- Nunca exigir sintaxis artificial al usuario ni eliminar o reemplazar silenciosamente caracteres inválidos; esos datos deben rechazarse.
+- Codificar o escapar el texto únicamente en la frontera técnica de salida correspondiente.
+- En la consola Windows del piloto, la lectura interactiva se realiza mediante `ConsolaUnicodeReader` y `ReadConsoleW`; el dominio no debe depender de esa implementación.
