@@ -75,9 +75,11 @@ namespace LogisticaFacturacion.ArcaPilot
 
         private static void Validar(OperacionEmisionPiloto o)
         {
-            bool estado = o != null && (o.Estado == "ENVIANDO" || o.Estado == "INDETERMINADA" ||
+            bool versionValida = o != null && (o.Version == 1 || o.Version == 2);
+            bool estadoExistente = o != null && (o.Estado == "ENVIANDO" || o.Estado == "INDETERMINADA" ||
                 o.Estado == "AUTORIZADA_PENDIENTE_DOCUMENTO" || o.Estado == "RECHAZADA");
-            if (!estado || o.Version != 1 || o.IdOperacion == Guid.Empty || o.IdSolicitud == Guid.Empty ||
+            bool estadoValido = estadoExistente || (o != null && o.Version == 2 && o.Estado == "COMPLETADA");
+            if (!versionValida || !estadoValido || o.IdOperacion == Guid.Empty || o.IdSolicitud == Guid.Empty ||
                 string.IsNullOrWhiteSpace(o.Origen) || string.IsNullOrWhiteSpace(o.ReferenciaOrigen) ||
                 string.IsNullOrWhiteSpace(o.Ambiente) || o.PuntoVenta <= 0 || o.TipoComprobante <= 0 ||
                 o.NumeroComprobante <= 0 || o.FechaCreacion == default(DateTimeOffset) ||
@@ -102,6 +104,55 @@ namespace LogisticaFacturacion.ArcaPilot
             ValidarTextoXml("VencimientoAutorizacion", o.VencimientoAutorizacion, true);
             ValidarTextoXml("FechaProceso", o.FechaProceso, true);
             ValidarTextoXml("Diagnostico", o.Diagnostico, true);
+            ValidarTextoXml("RutaQrRelativa", o.RutaQrRelativa, true);
+            ValidarTextoXml("HashQrSha256", o.HashQrSha256, true);
+            ValidarTextoXml("RutaPdfRelativa", o.RutaPdfRelativa, true);
+            ValidarTextoXml("HashPdfSha256", o.HashPdfSha256, true);
+
+            bool tieneEvidencia = o.FechaDocumentacion != default(DateTimeOffset) ||
+                !string.IsNullOrEmpty(o.RutaQrRelativa) || !string.IsNullOrEmpty(o.HashQrSha256) ||
+                !string.IsNullOrEmpty(o.RutaPdfRelativa) || !string.IsNullOrEmpty(o.HashPdfSha256);
+            if (o.Version == 1 && tieneEvidencia)
+                throw new InvalidOperationException("Un registro V1 no puede contener evidencia documental.");
+            if (o.Version == 2 && o.Estado != "COMPLETADA" && tieneEvidencia)
+                throw new InvalidOperationException("La evidencia documental sólo corresponde al estado COMPLETADA.");
+            if (o.Estado == "COMPLETADA")
+            {
+                if (o.FechaDocumentacion == default(DateTimeOffset) ||
+                    string.IsNullOrEmpty(o.RutaQrRelativa) || string.IsNullOrEmpty(o.HashQrSha256) ||
+                    string.IsNullOrEmpty(o.RutaPdfRelativa) || string.IsNullOrEmpty(o.HashPdfSha256))
+                    throw new InvalidOperationException("Una operación COMPLETADA requiere evidencia documental íntegra.");
+                ValidarRutaDocumentalRelativa("RutaQrRelativa", o.RutaQrRelativa);
+                ValidarRutaDocumentalRelativa("RutaPdfRelativa", o.RutaPdfRelativa);
+                ValidarHashSha256("HashQrSha256", o.HashQrSha256);
+                ValidarHashSha256("HashPdfSha256", o.HashPdfSha256);
+                if (o.ResultadoArca != "A" || string.IsNullOrWhiteSpace(o.CodigoAutorizacion) ||
+                    string.IsNullOrWhiteSpace(o.VencimientoAutorizacion) || string.IsNullOrWhiteSpace(o.FechaProceso))
+                    throw new InvalidOperationException("Una operación COMPLETADA debe conservar su autorización fiscal.");
+            }
+        }
+
+        private static void ValidarRutaDocumentalRelativa(string campo, string ruta)
+        {
+            if (Path.IsPathRooted(ruta) || ruta.StartsWith("\\", StringComparison.Ordinal) ||
+                ruta.StartsWith("/", StringComparison.Ordinal) || ruta.IndexOf(':') >= 0)
+                throw new InvalidOperationException("El campo '" + campo + "' debe contener una ruta relativa segura.");
+            string[] segmentos = ruta.Split(new[] { '\\', '/' }, StringSplitOptions.None);
+            if (segmentos.Length == 0)
+                throw new InvalidOperationException("El campo '" + campo + "' debe contener una ruta relativa segura.");
+            foreach (string segmento in segmentos)
+                if (string.IsNullOrWhiteSpace(segmento) || segmento == "." || segmento == ".." ||
+                    segmento.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new InvalidOperationException("El campo '" + campo + "' debe contener una ruta relativa segura.");
+        }
+
+        private static void ValidarHashSha256(string campo, string hash)
+        {
+            if (hash.Length != 64)
+                throw new InvalidOperationException("El campo '" + campo + "' debe ser SHA-256 hexadecimal canónico.");
+            foreach (char caracter in hash)
+                if (!((caracter >= '0' && caracter <= '9') || (caracter >= 'A' && caracter <= 'F')))
+                    throw new InvalidOperationException("El campo '" + campo + "' debe ser SHA-256 hexadecimal canónico.");
         }
 
         private static void ValidarTextoXml(string nombreCampo, string valor, bool permitirVacio)
@@ -120,7 +171,7 @@ namespace LogisticaFacturacion.ArcaPilot
             using (var ms = new MemoryStream()) using (XmlWriter w = XmlWriter.Create(ms,
                 new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = false }))
             {
-                w.WriteStartElement("operacionEmision"); w.WriteAttributeString("version", "1");
+                w.WriteStartElement("operacionEmision"); w.WriteAttributeString("version",o.Version.ToString(CultureInfo.InvariantCulture));
                 Es(w,"idOperacion",o.IdOperacion.ToString("D")); Es(w,"idSolicitud",o.IdSolicitud.ToString("D"));
                 Es(w,"origen",o.Origen); Es(w,"referenciaOrigen",o.ReferenciaOrigen); Es(w,"ambiente",o.Ambiente);
                 Es(w,"estado",o.Estado); Es(w,"fechaCreacion",o.FechaCreacion.ToString("O",CultureInfo.InvariantCulture));
@@ -135,7 +186,11 @@ namespace LogisticaFacturacion.ArcaPilot
                 Es(w,"moneda",o.Moneda); Es(w,"cotizacion",D(o.Cotizacion)); Es(w,"cantidad",D(o.Cantidad)); Es(w,"unidad",o.Unidad);
                 Es(w,"descripcion",o.Descripcion); Es(w,"condicionVenta",o.CondicionVenta); Es(w,"resultadoArca",o.ResultadoArca ?? "");
                 Es(w,"codigoAutorizacion",o.CodigoAutorizacion ?? ""); Es(w,"vencimientoAutorizacion",o.VencimientoAutorizacion ?? "");
-                Es(w,"fechaProceso",o.FechaProceso ?? ""); Es(w,"diagnostico",o.Diagnostico ?? ""); w.WriteEndElement(); w.Flush(); return ms.ToArray();
+                Es(w,"fechaProceso",o.FechaProceso ?? ""); Es(w,"diagnostico",o.Diagnostico ?? "");
+                if(o.Version==2){Es(w,"fechaDocumentacion",o.FechaDocumentacion==default(DateTimeOffset)?"":o.FechaDocumentacion.ToString("O",CultureInfo.InvariantCulture));
+                    Es(w,"rutaQrRelativa",o.RutaQrRelativa??"");Es(w,"hashQrSha256",o.HashQrSha256??"");
+                    Es(w,"rutaPdfRelativa",o.RutaPdfRelativa??"");Es(w,"hashPdfSha256",o.HashPdfSha256??"");}
+                w.WriteEndElement(); w.Flush(); return ms.ToArray();
             }
         }
         private static void Es(XmlWriter w,string n,string v){w.WriteElementString(n,v ?? "");}
@@ -145,10 +200,12 @@ namespace LogisticaFacturacion.ArcaPilot
         {
             var d=new XmlDocument{XmlResolver=null}; var s=new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=1024*1024};
             using(var ms=new MemoryStream(plano,false))using(XmlReader r=XmlReader.Create(ms,s))d.Load(r);
-            XmlElement x=d.DocumentElement; if(x==null||x.Name!="operacionEmision"||x.Attributes.Count!=1||x.GetAttribute("version")!="1")throw new InvalidOperationException();
+            XmlElement x=d.DocumentElement; if(x==null||x.Name!="operacionEmision"||x.Attributes.Count!=1)throw new InvalidOperationException();
+            string atributoVersion=x.GetAttribute("version");int version;
+            if(atributoVersion=="1")version=1;else if(atributoVersion=="2")version=2;else throw new InvalidOperationException();
             int elementos=0;foreach(XmlNode nodo in x.ChildNodes){if(nodo.NodeType==XmlNodeType.Element)elementos++;else if(nodo.NodeType!=XmlNodeType.Whitespace&&nodo.NodeType!=XmlNodeType.SignificantWhitespace)throw new InvalidOperationException();}
-            if(elementos!=38)throw new InvalidOperationException();
-            return new OperacionEmisionPiloto{Version=1,IdOperacion=Guid.Parse(V(x,"idOperacion")),IdSolicitud=Guid.Parse(V(x,"idSolicitud")),
+            if(elementos!=(version==1?38:43))throw new InvalidOperationException();
+            var operacion=new OperacionEmisionPiloto{Version=version,IdOperacion=Guid.Parse(V(x,"idOperacion")),IdSolicitud=Guid.Parse(V(x,"idSolicitud")),
                 Origen=V(x,"origen"),ReferenciaOrigen=V(x,"referenciaOrigen"),Ambiente=V(x,"ambiente"),Estado=V(x,"estado"),
                 FechaCreacion=DTO(V(x,"fechaCreacion")),FechaActualizacion=DTO(V(x,"fechaActualizacion")),FechaDecision=DT(V(x,"fechaDecision")),
                 DecididoPor=V(x,"decididoPor"),PuntoVenta=I(V(x,"puntoVenta")),TipoComprobante=I(V(x,"tipoComprobante")),Concepto=I(V(x,"concepto")),
@@ -158,6 +215,10 @@ namespace LogisticaFacturacion.ArcaPilot
                 ImporteTributos=M(V(x,"importeTributos")),ImporteIva=M(V(x,"importeIva")),Moneda=V(x,"moneda"),Cotizacion=M(V(x,"cotizacion")),Cantidad=M(V(x,"cantidad")),
                 Unidad=V(x,"unidad"),Descripcion=V(x,"descripcion"),CondicionVenta=V(x,"condicionVenta"),ResultadoArca=V(x,"resultadoArca",true),
                 CodigoAutorizacion=V(x,"codigoAutorizacion",true),VencimientoAutorizacion=V(x,"vencimientoAutorizacion",true),FechaProceso=V(x,"fechaProceso",true),Diagnostico=V(x,"diagnostico",true)};
+            if(version==2){string fechaDocumentacion=V(x,"fechaDocumentacion",true);operacion.FechaDocumentacion=fechaDocumentacion.Length==0?default(DateTimeOffset):DTO(fechaDocumentacion);
+                operacion.RutaQrRelativa=V(x,"rutaQrRelativa",true);operacion.HashQrSha256=V(x,"hashQrSha256",true);
+                operacion.RutaPdfRelativa=V(x,"rutaPdfRelativa",true);operacion.HashPdfSha256=V(x,"hashPdfSha256",true);}
+            return operacion;
         }
         private static string V(XmlElement x,string n,bool vacio=false){XmlNodeList q=x.GetElementsByTagName(n);if(q.Count!=1||q[0].ParentNode!=x||(!vacio&&string.IsNullOrWhiteSpace(q[0].InnerText)))throw new InvalidOperationException();return q[0].InnerText;}
         private static int I(string v){return int.Parse(v,NumberStyles.Integer,CultureInfo.InvariantCulture);} private static long L(string v){return long.Parse(v,NumberStyles.Integer,CultureInfo.InvariantCulture);}

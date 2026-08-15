@@ -1,0 +1,11 @@
+[General]
+NombreProyecto=LogisticaFacturacion
+
+[Rutas]
+Logs=C:\RUTA_A_DEFINIR\Logs
+DocumentosFacturas=C:\RUTA_A_DEFINIR\Facturas
+DatosAplicacion=C:\RUTA_A_DEFINIR\Datos
+Trabajo=C:\RUTA_A_DEFINIR\Trabajo
+
+[BaseDatos]
+ConnectionString=

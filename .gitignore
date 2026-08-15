@@ -13,3 +13,5 @@ obj/
 *.user
 *.suo
 TestResults/
+LogisticaFacturacion.ini
+**/LogisticaFacturacion.ini

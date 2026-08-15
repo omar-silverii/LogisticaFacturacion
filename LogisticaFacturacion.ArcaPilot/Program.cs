@@ -80,7 +80,32 @@ namespace LogisticaFacturacion.ArcaPilot
                 try{ConfigurarConsolaUnicode();}
                 catch(Exception ex) when(ex is IOException||ex is ArgumentException||ex is SecurityException)
                 {Console.WriteLine("ERROR: No se pudo configurar la consola Unicode de forma segura.");Console.WriteLine("ARCA: NO INVOCADA");return 1;}
-                return EjecutarH26B();
+                try
+                {
+                    ConfiguracionAplicacion configuracion = ConfiguracionIni.CargarDesdeDirectorioAplicacion();
+                    ConfiguracionSistema.Inicializar(configuracion);
+                    Logs.Inicializar(configuracion);
+                    Logs.LogProc("Configuración cargada y logging inicializado. Ambiente: HOMOLOGACION.");
+                }
+                catch (Exception)
+                {
+                    Console.WriteLine("ERROR: No se pudo inicializar la configuración o el logging.");
+                    Console.WriteLine("ARCA: NO INVOCADA");
+                    return 1;
+                }
+                Logs.LogProc("Inicio del programa. Hito activo: H2.6B.");
+                try { new MigradorPersistenciaLegacy().Preparar(); }
+                catch (Exception ex)
+                {
+                    IntentarLogError("La persistencia configurada no pudo prepararse [" + ex.GetType().Name + "].");
+                    Console.WriteLine("PERSISTENCIA: BLOQUEADA");
+                    Console.WriteLine("ARCA: NO INVOCADA");
+                    return 1;
+                }
+                int resultado = EjecutarH26B();
+                Logs.LogProc("Fin del programa. Código de salida: " +
+                    resultado.ToString(CultureInfo.InvariantCulture) + ".");
+                return resultado;
             }
             catch (WsaaSoapFaultException ex) when (EsAlreadyAuthenticated(ex))
             {
@@ -93,6 +118,7 @@ namespace LogisticaFacturacion.ArcaPilot
             }
             catch (WsaaTicketCacheValidationException)
             {
+                IntentarLogError("H2.6B bloqueado: el TA obtenido no pudo validarse en el caché.");
                 Console.WriteLine();
                 Console.WriteLine("TA OBTENIDO PERO CACHE NO VALIDADO");
                 Console.WriteLine("NO REINTENTAR LOGINCMS AUTOMÁTICAMENTE");
@@ -167,14 +193,15 @@ namespace LogisticaFacturacion.ArcaPilot
 
         private static int EjecutarH26B()
         {
+            Logs.LogProc("Entrada a H2.6B. Ambiente: HOMOLOGACION.");
             Console.WriteLine("Hito: H2.6B - Emisión supervisada durable");
             Console.WriteLine("Ambiente: HOMOLOGACION");
-            string carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LogisticaFacturacion", "ArcaPilot", "EmisionesPiloto");
+            string carpeta = RutasPersistenciaAplicacion.CarpetaEmisionesPiloto;
             var store = new OperacionEmisionStore(carpeta);
             OperacionEmisionStoreInspection inspeccion = store.Inspeccionar();
             if (inspeccion.HayCorruptos)
             {
+                Logs.LogError("H2.6B bloqueado: existe un registro durable corrupto o no resoluble.");
                 Console.WriteLine("REGISTRO DE EMISIÓN: CORRUPTO / NO RESOLUBLE");
                 Console.WriteLine("NUEVAS EMISIONES: BLOQUEADAS"); return 4;
             }
@@ -241,7 +268,7 @@ namespace LogisticaFacturacion.ArcaPilot
 
         private static WsaaTicketAcquireResult ObtenerTaH26B(X509Certificate2 cert)
         {
-            string huella=ObtenerHuellaCertificadoSha256(cert); string ruta=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LogisticaFacturacion","ArcaPilot","WsaaCache","wsaa-homologacion-wsfe-v1.dat");
+            string huella=ObtenerHuellaCertificadoSha256(cert); string ruta=RutasPersistenciaAplicacion.RutaCacheWsaa;
             var wsaa=new WsaaHomologacionClient(); return new WsaaTicketProvider(new WsaaTicketCache(ruta)).Obtener("HOMOLOGACION","wsfe",huella,DateTimeOffset.Now,delegate{DateTimeOffset a=DateTimeOffset.Now;byte[] tra=GenerarXmlTra(ObtenerUniqueId(a),FormatearFecha(a.AddMinutes(-10)),FormatearFecha(a.AddMinutes(10)));string cms=FirmarCms(tra,cert);ValidarCms(cms,tra,cert);LoginTicketValidado t=ValidarLoginTicketResponse(wsaa.LoginCms(cms));return new WsaaTicketCacheEntry(1,"HOMOLOGACION","wsfe",huella,t.GenerationTimeValor,t.ExpirationTimeValor,t.Token,t.Sign);},Console.WriteLine);
         }
 
@@ -275,7 +302,7 @@ namespace LogisticaFacturacion.ArcaPilot
         private static void MarcarIndeterminadaH26B(OperacionEmisionPiloto o,OperacionEmisionStore s,string diagnostico)
         {try{o.Estado="INDETERMINADA";o.Diagnostico=SanitizarMensaje(diagnostico);o.FechaActualizacion=DateTimeOffset.Now;s.Guardar(o);}catch(Exception){}}
         private static int MostrarIndeterminadoH26B(){Console.WriteLine("EMISIÓN: INDETERMINADA");Console.WriteLine("NÚMERO: CONSERVADO PARA RECUPERACIÓN");Console.WriteLine("NUEVAS EMISIONES: BLOQUEADAS");Console.WriteLine(ResultadoH26BIndeterminado);return 2;}
-        private static void MostrarAutorizadaPendienteH26B(OperacionEmisionPiloto o){Console.WriteLine("OPERACIÓN AUTORIZADA PENDIENTE DE DOCUMENTO");Console.WriteLine("NUEVA EMISIÓN: BLOQUEADA");Console.WriteLine("PV: {0}; Tipo: {1}; Número: {2}; Importe: {3}; Fecha: {4}",o.PuntoVenta,o.TipoComprobante,o.NumeroComprobante,FormatearImporteH21(o.ImporteTotal),o.Fecha);Console.WriteLine("FECAESolicitar: NO INVOCADO");Console.WriteLine("SIGUIENTE PASO: H2.6C");}
+        private static void MostrarAutorizadaPendienteH26B(OperacionEmisionPiloto o){Logs.LogProc(string.Format(CultureInfo.InvariantCulture,"Operación AUTORIZADA_PENDIENTE_DOCUMENTO detectada. PV: {0}; Tipo: {1}; Número: {2}. Nueva emisión bloqueada.",o.PuntoVenta,o.TipoComprobante,o.NumeroComprobante));Console.WriteLine("OPERACIÓN AUTORIZADA PENDIENTE DE DOCUMENTO");Console.WriteLine("NUEVA EMISIÓN: BLOQUEADA");Console.WriteLine("PV: {0}; Tipo: {1}; Número: {2}; Importe: {3}; Fecha: {4}",o.PuntoVenta,o.TipoComprobante,o.NumeroComprobante,FormatearImporteH21(o.ImporteTotal),o.Fecha);Console.WriteLine("FECAESolicitar: NO INVOCADO");Console.WriteLine("SIGUIENTE PASO: H2.6C");}
         private static void MostrarResumenEmisionH26B(SolicitudFiscalPreparada p,string origen,long ultimo,long numero){Console.WriteLine("================ EMISIÓN FISCAL - HOMOLOGACIÓN ================");Console.WriteLine("Solicitud humana: CONFIRMADA");Console.WriteLine("Preparación fiscal: VALIDADA");Console.WriteLine("TA WSAA: {0}",origen);Console.WriteLine("Tipo: Factura C");Console.WriteLine("Punto de venta: {0:00000}",p.PuntoVenta);Console.WriteLine("Último autorizado ARCA: {0}",ultimo);Console.WriteLine("Número que se solicitará: {0}",numero);Console.WriteLine("Concepto: Servicios");Console.WriteLine("Receptor: {0}",p.DescripcionReceptor);Console.WriteLine("Descripción: {0}",p.Descripcion);Console.WriteLine("Condición de venta: {0}",p.CondicionVenta);Console.WriteLine("Importe total: $ {0}",FormatearImporteH21(p.ImporteTotal));Console.WriteLine("Importe neto: $ {0}",FormatearImporteH21(p.ImporteNeto));Console.WriteLine("Moneda: {0}",p.Moneda);Console.WriteLine("Cotización: {0}",p.Cotizacion);Console.WriteLine("Fecha: {0:dd/MM/yyyy}",p.FechaComprobante);Console.WriteLine("===============================================================");Console.WriteLine("ADVERTENCIA: LA SIGUIENTE ACCIÓN SOLICITARÁ UN CAE REAL EXCLUSIVAMENTE EN HOMOLOGACIÓN.");}
 
         private static int EjecutarH26A()
@@ -346,8 +373,7 @@ namespace LogisticaFacturacion.ArcaPilot
                 ValidarCertificado(certificado);
                 long cuit = ObtenerCuitDesdeCertificado(certificado);
                 string huella = ObtenerHuellaCertificadoSha256(certificado);
-                string rutaCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "LogisticaFacturacion", "ArcaPilot", "WsaaCache", "wsaa-homologacion-wsfe-v1.dat");
+                string rutaCache = RutasPersistenciaAplicacion.RutaCacheWsaa;
                 var wsaa = new WsaaHomologacionClient();
                 WsaaTicketAcquireResult adquirido = new WsaaTicketProvider(new WsaaTicketCache(rutaCache)).Obtener(
                     "HOMOLOGACION", "wsfe", huella, DateTimeOffset.Now,
@@ -581,9 +607,7 @@ namespace LogisticaFacturacion.ArcaPilot
                 ValidarCertificado(certificado);
                 long cuit = ObtenerCuitDesdeCertificado(certificado);
                 string huella = ObtenerHuellaCertificadoSha256(certificado);
-                string rutaCache = Path.Combine(Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData), "LogisticaFacturacion",
-                    "ArcaPilot", "WsaaCache", "wsaa-homologacion-wsfe-v1.dat");
+                string rutaCache = RutasPersistenciaAplicacion.RutaCacheWsaa;
                 var cache = new WsaaTicketCache(rutaCache);
                 var provider = new WsaaTicketProvider(cache);
                 var wsaa = new WsaaHomologacionClient();
@@ -647,9 +671,7 @@ namespace LogisticaFacturacion.ArcaPilot
             const string huella = "H2.4A-CERTIFICADO-SIMULADO";
             const string token = "TOKEN-SIMULADO-H24A";
             const string sign = "SIGN-SIMULADO-H24A";
-            string carpeta = Path.Combine(Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData),
-                "LogisticaFacturacion", "ArcaPilot", "WsaaCache");
+            string carpeta = Path.Combine(ConfiguracionSistema.Actual.RutaTrabajo, "DiagnosticoH24A");
             string ruta = Path.Combine(carpeta, "wsaa-homologacion-wsfe-v1.dat");
             var cache = new WsaaTicketCache(ruta);
 
@@ -2587,6 +2609,12 @@ namespace LogisticaFacturacion.ArcaPilot
         }
 
         private static int InformarFallaH26B(string mensaje)
-        {Console.WriteLine();Console.WriteLine("ERROR: {0}",SanitizarMensaje(mensaje));Console.WriteLine(ResultadoH26BFalla);return 1;}
+        {string seguro=SanitizarMensaje(mensaje);IntentarLogError("H2.6B: "+seguro);Console.WriteLine();Console.WriteLine("ERROR: {0}",seguro);Console.WriteLine(ResultadoH26BFalla);return 1;}
+
+        private static void IntentarLogError(string mensaje)
+        {
+            try { Logs.LogError(mensaje); }
+            catch (Exception) { }
+        }
     }
 }

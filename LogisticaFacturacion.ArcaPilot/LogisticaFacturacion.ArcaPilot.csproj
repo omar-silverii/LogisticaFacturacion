@@ -53,6 +53,12 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="ConfiguracionAplicacion.cs" />
+    <Compile Include="ConfiguracionIni.cs" />
+    <Compile Include="ConfiguracionSistema.cs" />
+    <Compile Include="RutasPersistenciaAplicacion.cs" />
+    <Compile Include="MigradorPersistenciaLegacy.cs" />
+    <Compile Include="Logs.cs" />
     <Compile Include="TextoFacturacionValidator.cs" />
     <Compile Include="TextoFacturacionNormalizer.cs" />
     <Compile Include="ConsolaUnicodeReader.cs" />
@@ -77,6 +83,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
+    <None Include="LogisticaFacturacion.ini.example" />
     <None Include="packages.config" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

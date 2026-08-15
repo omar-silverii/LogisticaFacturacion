@@ -14,6 +14,32 @@
 - Antes de implementar un nuevo hito importante, revisar `docs/PROJECT_STATUS.md`.
 - Mantener compatibles y disponibles los hitos anteriores, salvo que exista una razón explícita para cambiarlos.
 
+## Configuración y logging
+
+- Toda ruta operativa configurable debe provenir de `LogisticaFacturacion.ini`; no hardcodear carpetas de instalación o de la empresa.
+- Cargar el INI una sola vez al iniciar y compartir la misma configuración mediante `ConfiguracionSistema`; los componentes no deben releerlo ni depender de la consola.
+- Las rutas configuradas pueden ser locales, unidades o rutas de servidor/UNC.
+- Centralizar el logging mediante `Logs.LogProc` y `Logs.LogError`; no escribir archivos de log manualmente desde distintas clases.
+- Ningún secreto ni dato fiscal protegido puede quedar en logs.
+- Las connection strings pertenecen a la configuración y jamás deben escribirse en logs.
+- No asumir que la ruta `Trabajo` es almacenamiento durable.
+- Las persistencias activas deben tomar su raíz de `ConfiguracionSistema.Actual.RutaDatosAplicacion`.
+- `%LOCALAPPDATA%` sólo puede conservarse como fuente legacy dentro de una migración explícita.
+- Toda migración de persistencia crítica debe seguir `copy → validate → activate` y nunca eliminar automáticamente la fuente legacy.
+- Si una persistencia nueva marcada como activa falta o está corrupta, bloquear; no realizar fallback silencioso al origen legacy.
+- Mantener DPAPI `CurrentUser` hasta que exista una decisión arquitectónica explícita que cambie el modelo de protección.
+- Cambiar una `RutaDatosAplicacion` ya activada requiere una migración futura explícita; no tratar la nueva raíz como otra migración automática desde `%LOCALAPPDATA%`.
+
+## Versionado y evidencia documental del store
+
+- Toda nueva versión del store debe conservar lectura explícita y estricta de las versiones anteriores soportadas.
+- Nunca promover ni regrabar automáticamente un registro antiguo sólo por haber sido leído.
+- El estado `COMPLETADA` requiere evidencia documental íntegra.
+- Las referencias documentales persistidas deben ser relativas a `RutaDocumentosFacturas`, nunca rutas empresariales absolutas.
+- Los hashes de evidencia documental usan SHA-256 hexadecimal canónico de 64 caracteres en mayúsculas.
+- Al evolucionar una operación se debe conservar exactamente el mismo `IdOperacion`.
+- La entropía DPAPI existente del store es parte del contrato de compatibilidad y no debe cambiar por una evolución del schema.
+
 ## Regla Unicode permanente
 
 - Toda entrada externa debe decodificarse correctamente en su adaptador y normalizarse mediante Unicode NFC.

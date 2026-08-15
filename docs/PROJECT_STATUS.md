@@ -1,6 +1,6 @@
 # Estado del proyecto LogisticaFacturacion
 
-Estado actualizado al 14 de agosto de 2026.
+Estado actualizado al 15 de agosto de 2026.
 
 ## Proyecto
 
@@ -28,7 +28,10 @@ Estado actualizado al 14 de agosto de 2026.
 - H2.4B integración real del cache TA con WSAA: **APROBADO**.
 - H2.5 adaptador de solicitud preparada a `FeCaeSolicitud`: **APROBADO**.
 - H2.6A preflight real del circuito nuevo sin emisión: **APROBADO**.
-- H2.6B emisión supervisada durable del circuito nuevo: **IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN**.
+- H2.6B emisión supervisada durable del circuito nuevo: **APROBADO**.
+- H2.6C0A infraestructura de configuración INI y logs: **APROBADO**.
+- H2.6C0B migración segura de persistencia legacy a `RutaDatosAplicacion`: **APROBADO**.
+- H2.6C1 store V2 retrocompatible y modelo de evidencia documental: **APROBADO**.
 
 ## Resultado real de H1.6
 
@@ -245,7 +248,7 @@ Antes de realizar la prueba real de H1.7:
 
 ## Implementación de H2.6B
 
-**H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN**.
+**Estado en ese momento: H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN**.
 
 - Incorpora un store durable cifrado con DPAPI `CurrentUser`, fuera del repositorio y con un archivo por operación.
 - Los registros corruptos no se eliminan y bloquean nuevas emisiones; las operaciones críticas se detectan antes de solicitar una nueva factura.
@@ -267,7 +270,7 @@ Antes de realizar la prueba real de H1.7:
 - El `catch` genérico de H2.6B ahora informa tipo y mensaje sanitizados, sin stack trace ni datos sensibles, para identificar una eventual recurrencia.
 - La carpeta temporal del diagnóstico fue eliminada al finalizar. No se borró ni modificó ningún registro durable real.
 - El diagnóstico no invocó ARCA, WSAA, WSFEv1, `FECompUltimoAutorizado`, `FECAESolicitar` ni `FECompConsultar`.
-- **H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
+- **Estado en ese momento: H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
 
 ## Hardening H2.6B3 — validación XML estricta
 
@@ -278,7 +281,7 @@ Antes de realizar la prueba real de H1.7:
 - Los caracteres inválidos no se eliminan, sustituyen, recortan ni normalizan silenciosamente: el dato original se rechaza sin modificación.
 - Diagnóstico completamente offline: el caso normal completó `Validar` → `Guardar` → `IntentarLeer` → comparación; los casos con `U+0000` en `Descripcion` y `Unidad` fueron rechazados de forma controlada antes de guardar.
 - La carpeta temporal `DiagnosticoH26B3` fue eliminada al finalizar y el store real no fue modificado.
-- **H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
+- **Estado en ese momento: H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
 
 ## Hardening H2.6B4 — validación de texto en el borde de entrada
 
@@ -290,7 +293,7 @@ Antes de realizar la prueba real de H1.7:
 - `OperacionEmisionStore.ValidarParaPersistencia` conserva la validación independiente de todos los textos persistidos como defensa final.
 - Pruebas exclusivamente offline: entrada y solicitud normales aprobadas; `U+0000` en `Descripcion` y `CondicionVenta` bloqueado en la entrada; `U+0000` en `Descripcion` bloqueado también al construir directamente el modelo sin pasar por la consola.
 - En los casos inválidos no se creó `SolicitudFacturacion`, no se solicitó PFX y ARCA no fue invocada.
-- **H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
+- **Estado en ese momento: H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
 
 ## H2.6B5 — entrada Unicode canónica
 
@@ -306,7 +309,7 @@ Antes de realizar la prueba real de H1.7:
 - La forma descompuesta `o + U+0301` produjo por NFC la misma representación ordinal que `ó`; ambos caminos, incluido el constructor directo del modelo, quedaron validados.
 - La prueba con `U+0000` en `Descripcion` fue bloqueada y no devolvió una cadena corregida.
 - No se invocaron ARCA, WSAA, WSFEv1, `FECompUltimoAutorizado`, `FECAESolicitar` ni `FECompConsultar`; no hubo emisión ni generación de CAE, QR o PDF.
-- **H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
+- **Estado en ese momento: H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL EN HOMOLOGACIÓN**.
 
 ## H2.6B6 — lectura Unicode nativa de consola Windows
 
@@ -325,7 +328,79 @@ Antes de realizar la prueba real de H1.7:
 - La emisión fue bloqueada por decisión de negocio antes de solicitar PFX o acceder a ARCA. `FECAESolicitar` no fue invocado.
 - Código de salida `0`; resultado: `RESULTADO H2.6B: APROBADO SIN EMISIÓN`.
 - **H2.6B6 — VALIDADO INTERACTIVAMENTE**.
-- **H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN**.
+- **Estado en ese momento: H2.6B — IMPLEMENTADO / PENDIENTE DE PRUEBA REAL FINAL EN HOMOLOGACIÓN**.
+
+## Resultado real final de H2.6B
+
+**H2.6B — APROBADO**.
+
+- Pruebas manuales realizadas el 15 de agosto de 2026 exclusivamente en homologación.
+- Cancelación en la segunda barrera exacta `EMITIR`: no se creó un registro durable y `FECAESolicitar` no fue invocado.
+- Emisión real: `FECAESolicitar` fue invocado una única vez; ARCA autorizó la Factura C tipo 11, punto de venta 4, comprobante 2, y el registro quedó en estado `AUTORIZADA_PENDIENTE_DOCUMENTO`.
+- Una ejecución posterior detectó la operación autorizada pendiente, bloqueó una nueva emisión y mostró `FECAESolicitar: NO INVOCADO`.
+- El registro durable del comprobante 2 debe conservarse intacto hasta que H2.6C complete su documentación fiscal.
+
+## Resultado local de H2.6C0A
+
+**H2.6C0A — APROBADO**.
+
+- Se incorporó configuración externa UTF-8 mediante `LogisticaFacturacion.ini`, buscado de forma determinista junto al ejecutable.
+- `ConfiguracionSistema` conserva explícitamente la misma instancia inmutable cargada al inicio para que futuros componentes puedan consultarla sin depender de `Program`, de la consola ni de una nueva lectura del INI.
+- La configuración carga el nombre del proyecto, las raíces de logs, documentos fiscales, datos de aplicación y trabajo, y conserva en memoria una connection string futura sin utilizarla ni registrarla.
+- Se incorporó logging centralizado y sincronizado mediante `Logs.LogProc` y `Logs.LogError`, con archivos diarios UTF-8 y timestamp completo por entrada.
+- La inicialización valida que la carpeta de logs pueda crearse y escribirse antes de permitir el ingreso al circuito fiscal.
+- La integración se limita al inicio y fin del programa, entrada a H2.6B, errores relevantes y detección de `AUTORIZADA_PENDIENTE_DOCUMENTO`.
+- No se modificaron las rutas efectivas bajo `%LOCALAPPDATA%` de `OperacionEmisionStore` ni del cache WSAA; el registro real del comprobante 2 permanece en su ubicación actual.
+- No se modificaron QR, PDF ni la lógica fiscal de emisión, y no se invocó ARCA durante la implementación.
+- Prueba local real realizada el 15 de agosto de 2026: `LogProc` y `LogError` crearon correctamente sus archivos diarios separados.
+- El log de proceso preservó correctamente `Córdoba - O'Connor - Pingüino - José Muñoz & Hijos`.
+- Una ejecución normal posterior cargó configuración y logs, entró a H2.6B y detectó la operación `AUTORIZADA_PENDIENTE_DOCUMENTO`, PV 4, tipo 11, comprobante 2.
+- La nueva emisión quedó bloqueada, el proceso terminó con código 3 y no se llegó a una nueva emisión.
+
+## Resultado local de H2.6C0B
+
+**H2.6C0B — APROBADO**.
+
+- La persistencia activa de emisiones y del cache WSAA toma ahora su raíz de `ConfiguracionSistema.Actual.RutaDatosAplicacion`.
+- `RutasPersistenciaAplicacion` centraliza las rutas activas y conserva `%LOCALAPPDATA%` únicamente como origen legacy explícito.
+- `MigradorPersistenciaLegacy` prepara el cambio mediante `COPY → VALIDATE → ACTIVATE`, preserva los blobs originales y no elimina ni mueve la fuente legacy.
+- El store fiscal legacy se inspecciona antes de copiar; el destino se compara byte por byte, se vuelve a inspeccionar y debe conservar cantidad e identidades, incluido el estado `AUTORIZADA_PENDIENTE_DOCUMENTO` del comprobante 2 cuando está presente.
+- Un marcador atómico versionado activa el destino sólo después de validar store y cache; con marcador presente no existe fallback silencioso al legacy.
+- El marcador conserva, en orden determinista, los `IdOperacion` existentes al activar la migración; cada identidad debe continuar presente en arranques posteriores aunque su estado pueda evolucionar legítimamente.
+- El marcador rechaza cantidades incoherentes, GUID inválidos, duplicados o desordenados, y detecta la desaparición de una operación originalmente migrada aunque existan operaciones nuevas.
+- El cache WSAA se copia antes de validarse y `IntentarLeer()` se ejecuta únicamente contra la copia destino; un cache no reutilizable no invalida el store fiscal.
+- Los blobs continúan protegidos con DPAPI `CurrentUser` y ligados a la identidad Windows que los creó; otra cuenta, servidor o arquitectura distribuida requerirá una decisión futura explícita.
+- Durante la implementación no se ejecutó la migración real, no se modificó el comprobante 2 y no se invocó ARCA.
+- Cambiar posteriormente una `RutaDatosAplicacion` ya activa requerirá otro hito de migración explícito y no reutilizará automáticamente el origen `%LOCALAPPDATA%`.
+- Prueba manual real realizada el 15 de agosto de 2026: la primera ejecución detectó el store legacy, copió y validó store y cache WSAA, creó el marcador y activó el destino configurado.
+- H2.6B leyó desde el nuevo store la operación `AUTORIZADA_PENDIENTE_DOCUMENTO`, PV 4, tipo 11, comprobante 2; bloqueó una nueva emisión, informó `FECAESolicitar: NO INVOCADO` y finalizó con código 3.
+- Una segunda ejecución validó el marcador existente sin repetir la migración, volvió a encontrar el comprobante 2 pendiente y bloqueó nuevamente la emisión con código 3.
+
+## Resultado real de H2.6C1
+
+**H2.6C1 — APROBADO**.
+
+- `OperacionEmisionStore` lee y escribe explícitamente los contratos XML V1 y V2 sin promover ni reserializar automáticamente registros existentes.
+- V1 conserva estrictamente sus 38 elementos, estados existentes y la misma entropía DPAPI; H2.6B continúa creando operaciones V1.
+- V2 contiene 43 elementos y agrega fecha de documentación, rutas relativas y hashes SHA-256 para QR y PDF.
+- `COMPLETADA` se admite exclusivamente en V2 y exige evidencia documental íntegra junto con la autorización fiscal ya existente.
+- Las rutas documentales se persisten como referencias relativas seguras a `RutaDocumentosFacturas`; no se almacenan rutas empresariales absolutas.
+- Los hashes se validan como hexadecimal SHA-256 canónico de 64 caracteres en mayúsculas.
+- No se convirtió ni se accedió al comprobante real 2, no se generaron QR/PDF y no se invocó ARCA durante la implementación.
+- Prueba manual real realizada el 15 de agosto de 2026 después de implementar el soporte V1/V2.
+- La configuración y el logging se inicializaron correctamente y comenzó la comprobación de persistencia.
+- El marcador H2.6C0B fue validado y se informó `Destino configurado activo; marcador de migración válido`.
+- H2.6B ingresó utilizando el store activo configurado; el nuevo `OperacionEmisionStore` leyó correctamente el comprobante real 2.
+- La operación conservó el estado `AUTORIZADA_PENDIENTE_DOCUMENTO`, PV 4, tipo 11, número 2 e importe `185000`.
+- La nueva emisión quedó bloqueada, se informó `FECAESolicitar: NO INVOCADO` y el proceso finalizó con código 3.
+- La prueba confirmó compatibilidad real hacia atrás: el blob V1 creado antes de H2.6C1 continúa siendo legible, no fue promovido automáticamente a V2 ni reserializado por su lectura, y conserva el mismo `IdOperacion` y su estado pendiente.
+- No se generaron QR/PDF y no se invocó ARCA.
+
+## Próximo hito previsto
+
+`H2.6C2 — verificación fiscal documental mediante FECompConsultar`.
+
+H2.6C2 aún no fue implementado.
 
 ## Seguridad
 

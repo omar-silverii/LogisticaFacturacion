@@ -43,6 +43,11 @@ namespace LogisticaFacturacion.ArcaPilot
         public string VencimientoAutorizacion { get; internal set; }
         public string FechaProceso { get; internal set; }
         public string Diagnostico { get; internal set; }
+        public DateTimeOffset FechaDocumentacion { get; internal set; }
+        public string RutaQrRelativa { get; internal set; }
+        public string HashQrSha256 { get; internal set; }
+        public string RutaPdfRelativa { get; internal set; }
+        public string HashPdfSha256 { get; internal set; }
     }
 
     internal sealed class OperacionEmisionStoreInspection
