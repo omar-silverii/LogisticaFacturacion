@@ -1,12 +1,13 @@
 # Estado del proyecto LogisticaFacturacion
 
-Estado actualizado al 15 de agosto de 2026.
+Estado actualizado al 18 de agosto de 2026.
 
 ## Proyecto
 
-- Proyecto: `LogisticaFacturacion.ArcaPilot`.
-- Tipo: aplicación de consola C#.
-- Framework: .NET Framework 4.8.
+- La solución continúa conteniendo `LogisticaFacturacion.ArcaPilot`, aplicación de consola C# sobre .NET Framework 4.8.
+- Se creó además `LogisticaFacturacion.Web` como ASP.NET Web Site en C#, Web Forms y .NET Framework 4.8.
+- El Web Site fue agregado correctamente a la solución junto al proyecto de consola.
+- La consola validada debe conservarse intacta.
 
 ## Hitos validados
 
@@ -32,6 +33,9 @@ Estado actualizado al 15 de agosto de 2026.
 - H2.6C0A infraestructura de configuración INI y logs: **APROBADO**.
 - H2.6C0B migración segura de persistencia legacy a `RutaDatosAplicacion`: **APROBADO**.
 - H2.6C1 store V2 retrocompatible y modelo de evidencia documental: **APROBADO**.
+- H2.6C2 verificación fiscal documental mediante FECompConsultar: **APROBADO**.
+- H2.6C3 generación documental segura QR/PDF/hashes: **APROBADO**.
+- H2.6C4 cierre durable documental V1 a V2: **APROBADO**.
 
 ## Resultado real de H1.6
 
@@ -396,11 +400,87 @@ Antes de realizar la prueba real de H1.7:
 - La prueba confirmó compatibilidad real hacia atrás: el blob V1 creado antes de H2.6C1 continúa siendo legible, no fue promovido automáticamente a V2 ni reserializado por su lectura, y conserva el mismo `IdOperacion` y su estado pendiente.
 - No se generaron QR/PDF y no se invocó ARCA.
 
+## Resultado real de H2.6C2
+
+**H2.6C2 — APROBADO**.
+
+- Se incorporó un camino aislado de verificación fiscal documental que selecciona desde el store la única operación `AUTORIZADA_PENDIENTE_DOCUMENTO` de homologación.
+- El preflight durable exige un snapshot V1 autorizado, íntegro y apto para comparación antes de solicitar PFX, obtener TA o consultar ARCA.
+- Como barrera adicional exclusiva de la prueba piloto, la operación obtenida del store debe corresponder a PV 4, tipo 11 y número 2; cualquier diferencia bloquea antes de solicitar PFX, TA o invocar ARCA.
+- La única operación fiscal del camino es `FECompConsultar`, utilizando tipo, número y punto de venta leídos del registro durable.
+- Un comparador específico confronta todos los campos fiscales comunes disponibles, con igualdad exacta de CAE, vencimiento de autorización y fecha de proceso contra el store.
+- Ante datos faltantes, ambigüedad, error o diferencia, la documentación queda bloqueada y se informan únicamente los nombres seguros de los campos discrepantes.
+- Una relectura final compara el snapshot completo para confirmar que la operación no fue modificada.
+- H2.6C2 no llama `FECAESolicitar`, no consulta `FECompUltimoAutorizado`, no guarda la operación, no convierte V1 a V2 y no genera QR ni PDF.
+- La solución compila en Debug con cero errores y cero advertencias. No se ejecutó ninguna llamada a ARCA durante la implementación.
+- Prueba manual real ejecutada correctamente en homologación el 18 de agosto de 2026.
+- Se detectó desde el store la operación durable correspondiente a PV 4, tipo 11 y comprobante 2, con `Version = 1` y estado `AUTORIZADA_PENDIENTE_DOCUMENTO`; el preflight durable fue aprobado.
+- El cache TA existente fue recuperado pero se encontraba expirado; la infraestructura decidió `SOLICITAR NUEVO`, invocó `WSAA LoginCms` una vez y guardó y validó correctamente el nuevo TA.
+- `FECompConsultar` fue invocado una única vez y la comparación fiscal resultó satisfactoria.
+- CAE, vencimiento de autorización y fecha de proceso coincidieron estrictamente con el snapshot durable, junto con los demás campos fiscales comparables.
+- La documentación quedó habilitada exclusivamente para el siguiente hito durante esa ejecución; no se generaron QR ni PDF.
+- El store no fue modificado: la Factura Nº2 continúa en `Version = 1`, conserva el estado `AUTORIZADA_PENDIENTE_DOCUMENTO` y no fue convertida a V2.
+- `FECAESolicitar` no fue invocado y no se emitió ningún comprobante nuevo.
+- Código de salida `0`; resultado: `RESULTADO H2.6C2: APROBADO`.
+
+## Resultado real de H2.6C3
+
+**H2.6C3 — APROBADO**.
+
+- H2.6C3 vuelve a localizar y validar la única operación V1 `AUTORIZADA_PENDIENTE_DOCUMENTO`, aplica la barrera piloto PV 4 / tipo 11 / número 2 y repite la verificación fiscal estricta de H2.6C2 mediante una única llamada a `FECompConsultar`.
+- Los datos fiscales de QR y PDF proceden del comprobante consultado y validado; descripción y condición de venta proceden del snapshot durable. La plantilla aprobada exige y valida cantidad `1` y unidad `Servicio`.
+- La CUIT emisora se obtiene del certificado. Los datos ficticios restantes del emisor se obtienen mediante el mismo mecanismo interactivo aprobado en H1.9B, sin agregar configuración permanente al INI.
+- Los documentos se ubican bajo `RutaDocumentosFacturas`, con estructura determinística por año fiscal, punto de venta y tipo, y nombres basados únicamente en la identidad fiscal.
+- QR y PDF se generan y validan primero en una carpeta temporal controlada dentro de la carpeta documental final. La publicación crea el archivo final sin reemplazar evidencia existente.
+- Un QR preexistente sólo se reutiliza si coincide byte por byte. Un PDF preexistente se valida como una página y se compara contra un candidato nuevo por contenido de página y recursos gráficos embebidos, además de sus marcadores fiscales y comerciales.
+- La prueba offline confirmó primera generación y segunda ejecución idempotente: ambos documentos fueron reutilizados, sus hashes se conservaron y no se crearon duplicados.
+- Los hashes SHA-256 se calculan sobre los archivos finales y se validan como hexadecimal canónico de 64 caracteres en mayúsculas; todavía no se persisten.
+- H2.6C3 relee el snapshot completo al finalizar y exige igualdad exacta. No llama `store.Guardar()`, `FECAESolicitar` ni `FECompUltimoAutorizado`.
+- No convierte V1 a V2, no modifica estado ni fecha de actualización y no realiza la transición a `COMPLETADA`.
+- La solución compila en Debug con cero errores y cero advertencias. No se ejecutó ninguna llamada a ARCA durante la implementación.
+- La prueba manual real en homologación detectó la Factura C, PV 4, tipo 11, número 2, todavía V1 y `AUTORIZADA_PENDIENTE_DOCUMENTO`.
+- El QR y el PDF fueron generados y validados; la revisión visual del PDF fue satisfactoria y ambos hashes SHA-256 fueron calculados correctamente.
+- Una segunda ejecución confirmó idempotencia: `QR: REUTILIZADO Y VALIDADO` y `PDF: REUTILIZADO Y VALIDADO`.
+- El store permaneció intacto, `FECAESolicitar` no fue invocado y el proceso finalizó con código `0`.
+
+## Resultado real de H2.6C4
+
+**H2.6C4 — APROBADO**.
+
+- Se incorporó la transición explícita y única desde V1 `AUTORIZADA_PENDIENTE_DOCUMENTO` hacia V2 `COMPLETADA`, conservando el mismo `IdOperacion` y todos los campos históricos.
+- Antes del cierre se repiten el preflight durable, la barrera piloto y una última comparación fiscal estricta mediante una única llamada a `FECompConsultar`.
+- La evidencia existente se valida sin reemplazarla: QR contra el comprobante fiscal, PDF de una página contra datos fiscales/comerciales, rutas bajo `RutaDocumentosFacturas` y hashes SHA-256 recalculados sobre los archivos finales.
+- El commit está protegido por un mutex local ligado al `IdOperacion`; dentro de la exclusión se releen V1 y documentos, se construye explícitamente V2, se valida y se ejecuta una única llamada a `store.Guardar()`.
+- Después del commit se exige relectura V2 idéntica y coincidencia de los hashes físicos contra las rutas relativas recién persistidas.
+- El camino de reinicio reconoce V2 `COMPLETADA`, no solicita PFX, no invoca WSAA ni ARCA y no escribe; valida offline contrato, rutas, archivos, estructura PDF y hashes.
+- H2.6C4 no llama `FECAESolicitar` ni `FECompUltimoAutorizado`, no genera documentos nuevos, no cambia la entropía DPAPI y no incorpora SQL Server.
+- Primera prueba manual real en homologación: se ejecutó la transición V1 → V2, el store fue guardado una única vez, la relectura V2 fue aprobada y la evidencia post-commit resultó íntegra.
+- Después del primer cierre, la Factura Nº2 quedó en `Version = 2` y estado `COMPLETADA`; `FECAESolicitar` no fue invocado. Código de salida `0`; resultado: `RESULTADO H2.6C4: APROBADO`.
+- Segunda prueba manual real de reinicio: se detectó la operación V2 `COMPLETADA`, QR y PDF resultaron íntegros y los hashes físicos coincidieron exactamente con los persistidos.
+- En la segunda ejecución el store no fue modificado y ARCA no fue invocada. Código de salida `0`; resultado: `RESULTADO H2.6C4: APROBADO POR REINICIO`.
+- Con H2.6C4 aprobado queda formalmente cerrado H2.6C.
+
+## Preparación inicial del Web Site
+
+- Se creó `Web.config` con compilación y runtime configurados para .NET Framework 4.8.
+- Se creó `Site.master` correctamente en C# junto con su code-behind `Site.master.cs`.
+- Se crearon las carpetas `App_Code`, `Content` y `Scripts`.
+- Todavía **NO** se copió Bootstrap.
+- Todavía **NO** se creó `Default.aspx` ni un dashboard.
+- Todavía **NO** existe acceso SQL ni se crearon tablas SQL.
+- Todavía **NO** se migró lógica de ARCA al Web Site.
+- La consola validada permanece como implementación que debe conservarse intacta.
+- El diseño técnico del proyecto independiente de lectura de facturas desde Gmail no forma parte de este repositorio ni de este estado documental.
+
 ## Próximo hito previsto
 
-`H2.6C2 — verificación fiscal documental mediante FECompConsultar`.
+`H2.7A — relevamiento y diseño de persistencia SQL Server`.
 
-H2.6C2 aún no fue implementado.
+- H2.7A sigue siendo el próximo hito conceptual previsto.
+- El proyecto queda **PAUSADO** en este punto.
+- H2.7A no debe iniciarse hasta que Omar decida retomar `LogisticaFacturacion`.
+- La pausa responde a una prioridad laboral independiente; no implica abandono ni modifica los hitos ya aprobados.
+- SQL Server aún no fue implementado y no se crearon tablas ni base de datos.
 
 ## Seguridad
 

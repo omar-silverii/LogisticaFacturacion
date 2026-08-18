@@ -46,25 +46,8 @@ namespace LogisticaFacturacion.ArcaPilot
             if (string.IsNullOrWhiteSpace(rutaPng))
                 throw new InvalidOperationException("La ruta de salida del QR está vacía.");
 
-            string fecha = ConvertirFecha(datos.FechaComprobante);
-            ValidarDatos(datos);
-            string tipoCodigoAutorizacion = ObtenerTipoCodigoAutorizacion(datos.EmisionTipo);
-            string json = ConstruirJson(datos, fecha, tipoCodigoAutorizacion);
-            byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
-            string base64 = Convert.ToBase64String(jsonBytes);
-            string parametro = Uri.EscapeDataString(base64);
-            ValidarRoundTrip(parametro, jsonBytes);
-            string url = UrlBase + "?p=" + parametro;
-
-            byte[] png;
-            using (QRCodeData qrData = QRCodeGenerator.GenerateQrCode(
-                url, QRCodeGenerator.ECCLevel.Q))
-            using (var qr = new PngByteQRCode(qrData))
-            {
-                png = qr.GetGraphic(20);
-            }
-
-            ValidarPng(png);
+            string fecha; string tipoCodigoAutorizacion;
+            byte[] png = ConstruirPng(datos, out fecha, out tipoCodigoAutorizacion);
             string rutaCompleta = Path.GetFullPath(rutaPng);
             string carpeta = Path.GetDirectoryName(rutaCompleta);
             if (string.IsNullOrWhiteSpace(carpeta))
@@ -88,6 +71,37 @@ namespace LogisticaFacturacion.ArcaPilot
                 throw new InvalidOperationException("El archivo PNG del QR no fue generado correctamente.");
 
             return new ArcaQrResult(fecha, tipoCodigoAutorizacion, rutaCompleta);
+        }
+
+        public static void ValidarExistente(ArcaQrData datos, string rutaPng)
+        {
+            if (string.IsNullOrWhiteSpace(rutaPng) || !File.Exists(rutaPng))
+                throw new InvalidOperationException("El QR existente no fue encontrado.");
+            string fecha; string tipo;
+            byte[] esperado = ConstruirPng(datos, out fecha, out tipo);
+            byte[] existente = File.ReadAllBytes(Path.GetFullPath(rutaPng));
+            ValidarPng(existente);
+            if (!BytesIguales(esperado, existente))
+                throw new InvalidOperationException("El QR existente no coincide con el comprobante fiscal verificado.");
+        }
+
+        private static byte[] ConstruirPng(ArcaQrData datos, out string fecha,
+            out string tipoCodigoAutorizacion)
+        {
+            if (datos == null) throw new ArgumentNullException("datos");
+            fecha = ConvertirFecha(datos.FechaComprobante);
+            ValidarDatos(datos);
+            tipoCodigoAutorizacion = ObtenerTipoCodigoAutorizacion(datos.EmisionTipo);
+            string json = ConstruirJson(datos, fecha, tipoCodigoAutorizacion);
+            byte[] jsonBytes = Encoding.UTF8.GetBytes(json);
+            string parametro = Uri.EscapeDataString(Convert.ToBase64String(jsonBytes));
+            ValidarRoundTrip(parametro, jsonBytes);
+            string url = UrlBase + "?p=" + parametro;
+            byte[] png;
+            using (QRCodeData qrData = QRCodeGenerator.GenerateQrCode(url, QRCodeGenerator.ECCLevel.Q))
+            using (var qr = new PngByteQRCode(qrData)) png = qr.GetGraphic(20);
+            ValidarPng(png);
+            return png;
         }
 
         private static void ValidarDatos(ArcaQrData d)

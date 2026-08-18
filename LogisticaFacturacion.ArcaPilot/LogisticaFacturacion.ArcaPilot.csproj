@@ -72,6 +72,9 @@
     <Compile Include="FeCaeSolicitudAdapter.cs" />
     <Compile Include="OperacionEmisionPiloto.cs" />
     <Compile Include="OperacionEmisionStore.cs" />
+    <Compile Include="VerificacionFiscalH26C2.cs" />
+    <Compile Include="GeneracionDocumentalH26C3.cs" />
+    <Compile Include="CierreDocumentalH26C4.cs" />
     <Compile Include="WsaaTicketCacheEntry.cs" />
     <Compile Include="WsaaTicketCache.cs" />
     <Compile Include="WsaaTicketProvider.cs" />

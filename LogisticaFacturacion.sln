@@ -1,9 +1,29 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-VisualStudioVersion = 17.14.36518.9 d17.14
+VisualStudioVersion = 17.14.36518.9
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LogisticaFacturacion.ArcaPilot", "LogisticaFacturacion.ArcaPilot\LogisticaFacturacion.ArcaPilot.csproj", "{400E4CAD-F62A-4059-BFE8-801D850DC489}"
+EndProject
+Project("{E24C65DC-7377-472B-9ABA-BC803B73C61A}") = "LogisticaFacturacion.Web", "LogisticaFacturacion.Web\", "{568CBA65-131B-4831-01D6-56E6A8C86360}"
+	ProjectSection(WebsiteProperties) = preProject
+		TargetFrameworkMoniker = ".NETFramework,Version%3Dv4.0"
+		Debug.AspNetCompiler.VirtualPath = "/localhost_56880"
+		Debug.AspNetCompiler.PhysicalPath = "LogisticaFacturacion.Web\"
+		Debug.AspNetCompiler.TargetPath = "PrecompiledWeb\localhost_56880\"
+		Debug.AspNetCompiler.Updateable = "true"
+		Debug.AspNetCompiler.ForceOverwrite = "true"
+		Debug.AspNetCompiler.FixedNames = "false"
+		Debug.AspNetCompiler.Debug = "True"
+		Release.AspNetCompiler.VirtualPath = "/localhost_56880"
+		Release.AspNetCompiler.PhysicalPath = "LogisticaFacturacion.Web\"
+		Release.AspNetCompiler.TargetPath = "PrecompiledWeb\localhost_56880\"
+		Release.AspNetCompiler.Updateable = "true"
+		Release.AspNetCompiler.ForceOverwrite = "true"
+		Release.AspNetCompiler.FixedNames = "false"
+		Release.AspNetCompiler.Debug = "False"
+		VWDPort = "56880"
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -15,6 +35,10 @@ Global
 		{400E4CAD-F62A-4059-BFE8-801D850DC489}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{400E4CAD-F62A-4059-BFE8-801D850DC489}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{400E4CAD-F62A-4059-BFE8-801D850DC489}.Release|Any CPU.Build.0 = Release|Any CPU
+		{568CBA65-131B-4831-01D6-56E6A8C86360}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{568CBA65-131B-4831-01D6-56E6A8C86360}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{568CBA65-131B-4831-01D6-56E6A8C86360}.Release|Any CPU.ActiveCfg = Debug|Any CPU
+		{568CBA65-131B-4831-01D6-56E6A8C86360}.Release|Any CPU.Build.0 = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

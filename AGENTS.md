@@ -47,3 +47,15 @@
 - Nunca exigir sintaxis artificial al usuario ni eliminar o reemplazar silenciosamente caracteres inválidos; esos datos deben rechazarse.
 - Codificar o escapar el texto únicamente en la frontera técnica de salida correspondiente.
 - En la consola Windows del piloto, la lectura interactiva se realiza mediante `ConsolaUnicodeReader` y `ReadConsoleW`; el dominio no debe depender de esa implementación.
+
+## Método permanente de cierre y continuidad de sesión
+
+- Al cerrar una jornada, revisar el estado real del repositorio antes de documentar.
+- `AGENTS.md` es único y permanente; sólo se modifica cuando aparece una nueva regla de trabajo duradera.
+- `docs/PROJECT_STATUS.md` es único y vivo; se actualiza en cada cierre con el estado real, pruebas realizadas, decisiones, pendientes y próximo paso.
+- No crear versiones duplicadas de `AGENTS.md` ni `PROJECT_STATUS.md`.
+- Al finalizar una sesión, ChatGPT genera además un ContextPack y un Prompt de arranque para la próxima sesión.
+- Omar genera después el ZIP completo del proyecto.
+- En la siguiente sesión, ese ZIP completo más reciente será la única fuente de verdad del código.
+- Antes de continuar, inspeccionar el ZIP real, leer `AGENTS.md` y `docs/PROJECT_STATUS.md` y reconstruir el estado.
+- No continuar automáticamente un hito basándose únicamente en memoria de conversaciones anteriores.

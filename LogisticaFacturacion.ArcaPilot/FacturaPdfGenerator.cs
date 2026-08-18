@@ -83,6 +83,105 @@ namespace LogisticaFacturacion.ArcaPilot
             }
         }
 
+        public static void ValidarDocumentoExistente(FacturaPdfData datos, string rutaPdf)
+        {
+            Validar(datos, rutaPdf);
+            string rutaCompleta = Path.GetFullPath(rutaPdf);
+            var archivo = new FileInfo(rutaCompleta);
+            if (!archivo.Exists || archivo.Length <= 1024)
+                throw new InvalidOperationException("El PDF existente no supera el tamaño mínimo esperado.");
+
+            var lector = new PdfReader(rutaCompleta);
+            try
+            {
+                if (lector.NumberOfPages != 1)
+                    throw new InvalidOperationException("El PDF existente no contiene exactamente una página.");
+                string contenido = EncodingLatin1(lector.GetPageContent(1));
+                ExigirMarcador(contenido, datos.PuntoVenta.ToString("00000"), "punto de venta");
+                ExigirMarcador(contenido, datos.NumeroComprobante.ToString("00000000"), "número de comprobante");
+                ExigirMarcador(contenido, datos.FechaEmision.ToString("dd/MM/yyyy"), "fecha de emisión");
+                ExigirMarcador(contenido, datos.CuitEmisor.ToString(CultureInfo.InvariantCulture), "CUIT emisora");
+                ExigirMarcador(contenido, datos.Cae, "CAE");
+                ExigirMarcador(contenido, datos.VencimientoCae.ToString("dd/MM/yyyy"), "vencimiento de CAE");
+                ExigirMarcador(contenido, datos.DescripcionServicio, "descripción comercial");
+                ExigirMarcador(contenido, datos.CondicionVenta, "condición de venta");
+                ExigirMarcador(contenido, datos.RazonSocial, "razón social");
+                ExigirMarcador(contenido, datos.DomicilioComercial, "domicilio comercial");
+                ExigirMarcador(contenido, datos.IngresosBrutos, "Ingresos Brutos");
+                ExigirMarcador(contenido, datos.FechaInicioActividades.ToString("dd/MM/yyyy"),
+                    "fecha de inicio de actividades");
+                ExigirMarcador(contenido, FormatearDinero(datos.ImporteTotal), "importe total");
+                if (LeerImagenes(lector).Length != 1)
+                    throw new InvalidOperationException("El PDF existente no contiene exactamente un QR embebido.");
+            }
+            finally { lector.Close(); }
+        }
+
+        public static void ValidarEstructuraDocumento(string rutaPdf)
+        {
+            string rutaCompleta = Path.GetFullPath(rutaPdf ?? string.Empty);
+            var archivo = new FileInfo(rutaCompleta);
+            if (!archivo.Exists || archivo.Length <= 1024)
+                throw new InvalidOperationException("El PDF no supera el tamaño mínimo esperado.");
+            var lector = new PdfReader(rutaCompleta);
+            try
+            {
+                if (lector.NumberOfPages != 1)
+                    throw new InvalidOperationException("El PDF no contiene exactamente una página.");
+            }
+            finally { lector.Close(); }
+        }
+
+        public static void ValidarDocumentoEquivalente(FacturaPdfData datos,
+            string rutaCandidata, string rutaExistente)
+        {
+            ValidarDocumentoExistente(datos, rutaCandidata);
+            ValidarDocumentoExistente(datos, rutaExistente);
+            var candidato = new PdfReader(rutaCandidata);
+            var existente = new PdfReader(rutaExistente);
+            try
+            {
+                if (!BytesIguales(candidato.GetPageContent(1), existente.GetPageContent(1)))
+                    throw new InvalidOperationException("El contenido de página del PDF existente es diferente.");
+                byte[][] imagenesCandidato = LeerImagenes(candidato);
+                byte[][] imagenesExistente = LeerImagenes(existente);
+                if (imagenesCandidato.Length == 0 || imagenesCandidato.Length != imagenesExistente.Length)
+                    throw new InvalidOperationException("Los recursos gráficos del PDF existente son diferentes.");
+                for (int i = 0; i < imagenesCandidato.Length; i++)
+                    if (!BytesIguales(imagenesCandidato[i], imagenesExistente[i]))
+                        throw new InvalidOperationException("El QR embebido en el PDF existente es diferente.");
+            }
+            finally { candidato.Close(); existente.Close(); }
+        }
+
+        private static byte[][] LeerImagenes(PdfReader lector)
+        {
+            var resultado = new System.Collections.Generic.List<byte[]>();
+            PdfDictionary recursos = lector.GetPageN(1).GetAsDict(PdfName.RESOURCES);
+            PdfDictionary objetos = recursos == null ? null : recursos.GetAsDict(PdfName.XOBJECT);
+            if (objetos == null) return resultado.ToArray();
+            foreach (PdfName clave in objetos.Keys)
+            {
+                PRStream flujo = objetos.GetAsStream(clave) as PRStream;
+                if (flujo != null && PdfName.IMAGE.Equals(flujo.GetAsName(PdfName.SUBTYPE)))
+                    resultado.Add(PdfReader.GetStreamBytes(flujo));
+            }
+            return resultado.ToArray();
+        }
+
+        private static string EncodingLatin1(byte[] bytes)
+        { return System.Text.Encoding.GetEncoding(1252).GetString(bytes ?? new byte[0]); }
+
+        private static void ExigirMarcador(string contenido, string valor, string campo)
+        {
+            if (string.IsNullOrEmpty(valor) || contenido.IndexOf(EscaparLiteralPdf(valor),
+                StringComparison.Ordinal) < 0)
+                throw new InvalidOperationException("El PDF existente no permite validar " + campo + ".");
+        }
+
+        private static string EscaparLiteralPdf(string valor)
+        { return valor.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)"); }
+
         private static byte[] ConstruirPdf(FacturaPdfData d)
         {
             using (var memoria = new MemoryStream())

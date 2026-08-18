@@ -72,6 +72,13 @@ namespace LogisticaFacturacion.ArcaPilot
         private const string ResultadoH26BAprobado = "RESULTADO H2.6B: APROBADO";
         private const string ResultadoH26BFalla = "RESULTADO H2.6B: FALLA";
         private const string ResultadoH26BIndeterminado = "RESULTADO H2.6B: INDETERMINADO";
+        private const string ResultadoH26C2Aprobado = "RESULTADO H2.6C2: APROBADO";
+        private const string ResultadoH26C2Falla = "RESULTADO H2.6C2: FALLA";
+        private const string ResultadoH26C3Aprobado = "RESULTADO H2.6C3: APROBADO";
+        private const string ResultadoH26C3Falla = "RESULTADO H2.6C3: FALLA";
+        private const string ResultadoH26C4Aprobado = "RESULTADO H2.6C4: APROBADO";
+        private const string ResultadoH26C4Reinicio = "RESULTADO H2.6C4: APROBADO POR REINICIO";
+        private const string ResultadoH26C4Falla = "RESULTADO H2.6C4: FALLA";
 
         private static int Main(string[] args)
         {
@@ -93,7 +100,7 @@ namespace LogisticaFacturacion.ArcaPilot
                     Console.WriteLine("ARCA: NO INVOCADA");
                     return 1;
                 }
-                Logs.LogProc("Inicio del programa. Hito activo: H2.6B.");
+                Logs.LogProc("Inicio del programa. Hito activo: H2.6C4.");
                 try { new MigradorPersistenciaLegacy().Preparar(); }
                 catch (Exception ex)
                 {
@@ -102,7 +109,7 @@ namespace LogisticaFacturacion.ArcaPilot
                     Console.WriteLine("ARCA: NO INVOCADA");
                     return 1;
                 }
-                int resultado = EjecutarH26B();
+                int resultado = EjecutarH26C4();
                 Logs.LogProc("Fin del programa. Código de salida: " +
                     resultado.ToString(CultureInfo.InvariantCulture) + ".");
                 return resultado;
@@ -113,17 +120,15 @@ namespace LogisticaFacturacion.ArcaPilot
                 Console.WriteLine("WSAA: YA EXISTE UN TA VÁLIDO");
                 Console.WriteLine("TA LOCAL REUTILIZABLE: NO DISPONIBLE");
                 Console.WriteLine("ACCIÓN: NO REINTENTAR AUTOMÁTICAMENTE");
-                Console.WriteLine("RESULTADO H2.6B: BLOQUEADO POR TA PREVIO");
-                return 2;
+                return InformarFallaH26C4("WSAA informó un TA previo sin credenciales locales reutilizables.");
             }
             catch (WsaaTicketCacheValidationException)
             {
-                IntentarLogError("H2.6B bloqueado: el TA obtenido no pudo validarse en el caché.");
+                IntentarLogError("H2.6C4 bloqueado: el TA obtenido no pudo validarse en el caché.");
                 Console.WriteLine();
                 Console.WriteLine("TA OBTENIDO PERO CACHE NO VALIDADO");
                 Console.WriteLine("NO REINTENTAR LOGINCMS AUTOMÁTICAMENTE");
-                Console.WriteLine(ResultadoH26BFalla);
-                return 1;
+                return InformarFallaH26C4("El TA obtenido no pudo validarse en el caché.");
             }
             catch (WsaaSoapFaultException ex)
             {
@@ -131,7 +136,7 @@ namespace LogisticaFacturacion.ArcaPilot
                     ? "Error de certificado/autorización WSAA"
                     : "Error SOAP WSAA";
 
-                return InformarFallaH26B(string.Format(
+                return InformarFallaH26C4(string.Format(
                     "{0} [{1}]: {2}",
                     categoria,
                     SanitizarMensaje(ex.Codigo),
@@ -140,15 +145,15 @@ namespace LogisticaFacturacion.ArcaPilot
             catch (WsaaTransportException ex)
             {
                 string categoria = ex.EsTls ? "Error de transporte/TLS WSAA" : "Error de transporte WSAA";
-                return InformarFallaH26B(string.Format("{0}: {1}", categoria, ex.Message));
+                return InformarFallaH26C4(string.Format("{0}: {1}", categoria, ex.Message));
             }
             catch (WsaaInvalidResponseException ex)
             {
-                return InformarFallaH26B(string.Format("Respuesta inválida de WSAA: {0}", ex.Message));
+                return InformarFallaH26C4(string.Format("Respuesta inválida de WSAA: {0}", ex.Message));
             }
             catch (Wsfev1SoapFaultException ex)
             {
-                return InformarFallaH26B(string.Format(
+                return InformarFallaH26C4(string.Format(
                     "Error SOAP WSFEv1 [{0}]: {1}",
                     SanitizarMensaje(ex.Codigo),
                     SanitizarMensaje(ex.Message)));
@@ -156,31 +161,31 @@ namespace LogisticaFacturacion.ArcaPilot
             catch (Wsfev1TransportException ex)
             {
                 string categoria = ex.EsTls ? "Error de transporte/TLS WSFEv1" : "Error de transporte WSFEv1";
-                return InformarFallaH26B(string.Format("{0}: {1}", categoria, ex.Message));
+                return InformarFallaH26C4(string.Format("{0}: {1}", categoria, ex.Message));
             }
             catch (Wsfev1InvalidResponseException ex)
             {
-                return InformarFallaH26B(string.Format("Respuesta inválida de WSFEv1: {0}", ex.Message));
+                return InformarFallaH26C4(string.Format("Respuesta inválida de WSFEv1: {0}", ex.Message));
             }
             catch (CryptographicException)
             {
-                return InformarFallaH26B("No se pudo abrir el certificado o procesar la protección criptográfica.");
+                return InformarFallaH26C4("No se pudo abrir el certificado o procesar la protección criptográfica.");
             }
             catch (UnauthorizedAccessException)
             {
-                return InformarFallaH26B("No se tienen permisos para acceder a uno de los archivos requeridos.");
+                return InformarFallaH26C4("No se tienen permisos para acceder a uno de los archivos requeridos.");
             }
             catch (IOException)
             {
-                return InformarFallaH26B("Ocurrió un error de entrada/salida durante H2.6B.");
+                return InformarFallaH26C4("Ocurrió un error de entrada/salida durante H2.6C4.");
             }
             catch (InvalidOperationException ex)
             {
-                return InformarFallaH26B(ex.Message);
+                return InformarFallaH26C4(ex.Message);
             }
             catch (Exception ex)
             {
-                return InformarFallaH26B("Error técnico previo a completar H2.6B [" +
+                return InformarFallaH26C4("Error técnico previo a completar H2.6C4 [" +
                     ex.GetType().Name + "]: " + SanitizarMensaje(ex.Message));
             }
         }
@@ -189,6 +194,303 @@ namespace LogisticaFacturacion.ArcaPilot
         {
             Console.InputEncoding=new UTF8Encoding(false,true);
             Console.OutputEncoding=new UTF8Encoding(false,true);
+        }
+
+        private static int EjecutarH26C4()
+        {
+            Logs.LogProc("Inicio H2.6C4. Cierre durable documental V1 a V2.");
+            Console.WriteLine("Hito: H2.6C4 - Cierre durable documental");
+            Console.WriteLine("Ambiente: HOMOLOGACION");
+            var store=new OperacionEmisionStore(RutasPersistenciaAplicacion.CarpetaEmisionesPiloto);
+            OperacionEmisionStoreInspection inspeccion=store.Inspeccionar();
+            if(inspeccion.HayCorruptos)return InformarFallaH26C4("Existe un registro durable corrupto o no resoluble.");
+            var candidatas=new System.Collections.Generic.List<OperacionEmisionPiloto>();
+            foreach(OperacionEmisionPiloto o in inspeccion.Operaciones)
+                if(o.Ambiente=="HOMOLOGACION"&&(o.Estado=="AUTORIZADA_PENDIENTE_DOCUMENTO"||o.Estado=="COMPLETADA"))candidatas.Add(o);
+            if(candidatas.Count!=1)return InformarFallaH26C4(candidatas.Count==0?
+                "No existe una operación apta para cierre documental.":"Existe más de una operación candidata; la selección es ambigua.");
+            OperacionEmisionPiloto operacion=candidatas[0];
+            if(operacion.PuntoVenta!=4||operacion.TipoComprobante!=11||operacion.NumeroComprobante!=2)
+                return InformarFallaH26C4("La operación no corresponde a PV 4 / Tipo 11 / Número 2.");
+            Logs.LogProc(string.Format(CultureInfo.InvariantCulture,
+                "H2.6C4 operación detectada. IdOperacion: {0}; Version: {1}; Estado: {2}.",
+                operacion.IdOperacion,operacion.Version,operacion.Estado));
+
+            if(operacion.Version==2&&operacion.Estado=="COMPLETADA")
+                return AprobarReinicioH26C4(store,operacion);
+            string[] preflight=VerificacionFiscalH26C2.ValidarSnapshot(operacion);
+            if(preflight.Length!=0)return InformarDiferenciasH26C4("Preflight V1",preflight);
+            Console.WriteLine("OPERACIÓN V1: DETECTADA");
+            Console.WriteLine("PREFLIGHT DURABLE: APROBADO");
+            Logs.LogProc("H2.6C4 preflight V1: APROBADO.");
+
+            Console.Write("Ruta del archivo PFX: ");
+            string ruta=(ConsolaUnicodeReader.LeerLinea()??string.Empty).Trim().Trim('"');
+            if(!File.Exists(ruta))return InformarFallaH26C4("El archivo PFX indicado no existe.");
+            Console.Write("Contraseña del PFX: ");
+            using(SecureString clave=LeerContraseña())
+            using(var certificado=new X509Certificate2(ruta,clave,X509KeyStorageFlags.EphemeralKeySet))
+            {
+                ValidarCertificado(certificado);long cuit=ObtenerCuitDesdeCertificado(certificado);
+                WsaaTicketAcquireResult ta=ObtenerTaH26B(certificado);
+                var wsfe=new Wsfev1HomologacionClient();
+                ComprobanteConsultaResult consulta=wsfe.FeCompConsultar(ta.Ticket.Token,ta.Ticket.Sign,cuit,
+                    operacion.TipoComprobante,operacion.NumeroComprobante,operacion.PuntoVenta);
+                Console.WriteLine("FECompConsultar: INVOCADO UNA VEZ");
+                Logs.LogProc("H2.6C4 FECompConsultar: una invocación completada.");
+                string[] diferencias=VerificacionFiscalH26C2.Comparar(consulta,operacion);
+                if(diferencias.Length!=0)return InformarDiferenciasH26C4("Verificación fiscal final",diferencias);
+                Console.WriteLine("VERIFICACIÓN FISCAL FINAL: APROBADA");
+
+                string razonSocial=LeerTextoPiloto("Razón social del emisor de homologación: ",2,150,false);
+                string domicilio=LeerTextoPiloto("Domicilio comercial del emisor de homologación: ",2,200,false);
+                string ingresosBrutos=LeerTextoPiloto("Ingresos Brutos / Convenio Multilateral / condición: ",1,120,false);
+                DateTime inicioActividades=LeerFechaPiloto("Fecha de inicio de actividades (dd/MM/yyyy): ");
+                var datosPdf=new FacturaPdfData{RazonSocial=razonSocial,DomicilioComercial=domicilio,
+                    IngresosBrutos=ingresosBrutos,FechaInicioActividades=inicioActividades};
+                EvidenciaDocumentalH26C4 evidencia=CierreDocumentalH26C4.ValidarPreCommit(
+                    consulta.Comprobante,operacion,cuit,datosPdf);
+                Console.WriteLine("QR EXISTENTE: VALIDADO");Console.WriteLine("PDF EXISTENTE: VALIDADO");
+                Console.WriteLine("HASH QR SHA-256: VALIDADO");Console.WriteLine("HASH PDF SHA-256: VALIDADO");
+                Logs.LogProc("H2.6C4 evidencia pre-commit y hashes: VALIDADOS.");
+
+                string nombre="Local\\LogisticaFacturacion.ArcaPilot.HOMOLOGACION.CierreDocumental."+
+                    operacion.IdOperacion.ToString("N");
+                using(var mutex=new Mutex(false,nombre))
+                {bool adquirido=false;try{try{adquirido=mutex.WaitOne(TimeSpan.Zero);}catch(AbandonedMutexException){adquirido=true;}
+                    if(!adquirido)return InformarFallaH26C4("Otro proceso está cerrando la misma operación.");
+                    OperacionEmisionPiloto actual;
+                    if(!store.IntentarLeer(operacion.IdOperacion,out actual))
+                        return InformarFallaH26C4("No se pudo releer la operación inmediatamente antes del commit.");
+                    if(actual.Version==2&&actual.Estado=="COMPLETADA")return AprobarReinicioH26C4(store,actual);
+                    if(!VerificacionFiscalH26C2.SnapshotCompletoIgual(operacion,actual))
+                        return InformarFallaH26C4("El snapshot V1 cambió antes del commit.");
+                    EvidenciaDocumentalH26C4 evidenciaFinal=CierreDocumentalH26C4.ValidarPreCommit(
+                        consulta.Comprobante,actual,cuit,datosPdf);
+                    if(evidencia.HashQr!=evidenciaFinal.HashQr||evidencia.HashPdf!=evidenciaFinal.HashPdf)
+                        return InformarFallaH26C4("La evidencia documental cambió antes del commit.");
+                    DateTimeOffset ahora=DateTimeOffset.Now;
+                    OperacionEmisionPiloto candidato=CierreDocumentalH26C4.CrearV2(actual,evidenciaFinal,ahora);
+                    if(candidato.IdOperacion!=actual.IdOperacion||!CierreDocumentalH26C4.HistoricosIguales(actual,candidato))
+                        return InformarFallaH26C4("El candidato V2 alteró campos históricos.");
+                    store.ValidarParaPersistencia(candidato);
+                    Console.WriteLine("TRANSICIÓN: V1 -> V2");
+                    store.Guardar(candidato);
+                    Console.WriteLine("STORE: GUARDADO UNA VEZ");
+                    OperacionEmisionPiloto releida;
+                    if(!store.IntentarLeer(candidato.IdOperacion,out releida)||
+                        !VerificacionFiscalH26C2.SnapshotCompletoIgual(candidato,releida))
+                        return InformarFallaH26C4("La relectura V2 no coincide exactamente con el commit.");
+                    CierreDocumentalH26C4.ValidarPersistida(store,releida);
+                    Console.WriteLine("RELECTURA V2: APROBADA");
+                    Console.WriteLine("EVIDENCIA POST-COMMIT: ÍNTEGRA");
+                    Console.WriteLine("VERSION: 2");Console.WriteLine("ESTADO: COMPLETADA");
+                    Console.WriteLine("FECAESolicitar: NO INVOCADO");Console.WriteLine(ResultadoH26C4Aprobado);
+                    Logs.LogProc("Fin H2.6C4: V2 COMPLETADA y evidencia post-commit íntegra.");return 0;
+                }finally{if(adquirido)mutex.ReleaseMutex();}}
+            }
+        }
+
+        private static int AprobarReinicioH26C4(OperacionEmisionStore store,OperacionEmisionPiloto operacion)
+        {
+            CierreDocumentalH26C4.ValidarPersistida(store,operacion);
+            Console.WriteLine("OPERACIÓN: YA COMPLETADA");Console.WriteLine("VERSION: 2");
+            Console.WriteLine("ESTADO: COMPLETADA");Console.WriteLine("QR: ÍNTEGRO");
+            Console.WriteLine("PDF: ÍNTEGRO");Console.WriteLine("HASHES: COINCIDEN");
+            Console.WriteLine("EVIDENCIA DOCUMENTAL: ÍNTEGRA");Console.WriteLine("STORE: NO MODIFICADO");
+            Console.WriteLine("ARCA: NO INVOCADA");Console.WriteLine(ResultadoH26C4Reinicio);
+            Logs.LogProc("H2.6C4 reinicio: operación V2 y evidencia documental íntegras; ARCA no invocada.");return 0;
+        }
+
+        private static int InformarDiferenciasH26C4(string etapa,string[] diferencias)
+        {string campos=diferencias==null||diferencias.Length==0?"No determinada":string.Join(", ",diferencias);
+            IntentarLogError("H2.6C4 "+etapa+" bloqueada. Diferencias: "+campos+".");
+            Console.WriteLine("DIFERENCIAS: {0}",campos);return InformarFallaH26C4(etapa+" no superada.");}
+
+        private static int EjecutarH26C3()
+        {
+            Logs.LogProc("Inicio H2.6C3. Ambiente: HOMOLOGACION. Verificación fiscal y generación documental segura.");
+            Console.WriteLine("Hito: H2.6C3 - Generación documental segura QR + PDF + hashes");
+            Console.WriteLine("Ambiente: HOMOLOGACION");
+            var store = new OperacionEmisionStore(RutasPersistenciaAplicacion.CarpetaEmisionesPiloto);
+            OperacionEmisionStoreInspection inspeccion = store.Inspeccionar();
+            if (inspeccion.HayCorruptos)
+                return InformarFallaH26C3("Existe un registro durable corrupto o no resoluble.");
+
+            var pendientes = new System.Collections.Generic.List<OperacionEmisionPiloto>();
+            foreach (OperacionEmisionPiloto candidata in inspeccion.Operaciones)
+                if (candidata.Ambiente == "HOMOLOGACION" &&
+                    candidata.Estado == "AUTORIZADA_PENDIENTE_DOCUMENTO") pendientes.Add(candidata);
+            if (pendientes.Count != 1)
+                return InformarFallaH26C3(pendientes.Count == 0
+                    ? "No existe una operación pendiente de documentación."
+                    : "Existe más de una operación pendiente de documentación; la selección es ambigua.");
+            OperacionEmisionPiloto operacion = pendientes[0];
+            if (operacion.PuntoVenta != 4 || operacion.TipoComprobante != 11 || operacion.NumeroComprobante != 2)
+            {
+                Console.WriteLine("ARCA: NO INVOCADA");
+                return InformarFallaH26C3("La operación durable no corresponde a PV 4 / Tipo 11 / Número 2.");
+            }
+            Logs.LogProc(string.Format(CultureInfo.InvariantCulture,
+                "H2.6C3 operación detectada. IdOperacion: {0}; PV: {1}; Tipo: {2}; Número: {3}.",
+                operacion.IdOperacion, operacion.PuntoVenta, operacion.TipoComprobante, operacion.NumeroComprobante));
+            string[] preflight = VerificacionFiscalH26C2.ValidarSnapshot(operacion);
+            if (preflight.Length != 0) return InformarDiferenciasH26C3("Preflight durable", preflight);
+            Console.WriteLine("OPERACIÓN DURABLE: DETECTADA");
+            Console.WriteLine("PREFLIGHT DURABLE: APROBADO");
+            Logs.LogProc("H2.6C3 preflight durable: APROBADO.");
+
+            Console.Write("Ruta del archivo PFX: ");
+            string ruta = (ConsolaUnicodeReader.LeerLinea() ?? string.Empty).Trim().Trim('"');
+            if (!File.Exists(ruta)) return InformarFallaH26C3("El archivo PFX indicado no existe.");
+            Console.Write("Contraseña del PFX: ");
+            using (SecureString clave = LeerContraseña())
+            using (var certificado = new X509Certificate2(ruta, clave, X509KeyStorageFlags.EphemeralKeySet))
+            {
+                ValidarCertificado(certificado);
+                long cuit = ObtenerCuitDesdeCertificado(certificado);
+                WsaaTicketAcquireResult ta = ObtenerTaH26B(certificado);
+                Logs.LogProc("H2.6C3 inicio FECompConsultar para verificación fiscal previa.");
+                var wsfe = new Wsfev1HomologacionClient();
+                ComprobanteConsultaResult consulta = wsfe.FeCompConsultar(ta.Ticket.Token, ta.Ticket.Sign,
+                    cuit, operacion.TipoComprobante, operacion.NumeroComprobante, operacion.PuntoVenta);
+                Console.WriteLine("FECompConsultar: INVOCADO UNA VEZ");
+                Logs.LogProc("H2.6C3 FECompConsultar: una invocación completada.");
+                string[] diferencias = VerificacionFiscalH26C2.Comparar(consulta, operacion);
+                if (diferencias.Length != 0) return InformarDiferenciasH26C3("Comparación fiscal", diferencias);
+                Console.WriteLine("VERIFICACIÓN FISCAL PREVIA: APROBADA");
+                Logs.LogProc("H2.6C3 verificación fiscal previa: APROBADA.");
+
+                string razonSocial = LeerTextoPiloto("Razón social del emisor de homologación: ", 2, 150, false);
+                string domicilio = LeerTextoPiloto("Domicilio comercial del emisor de homologación: ", 2, 200, false);
+                string ingresosBrutos = LeerTextoPiloto(
+                    "Ingresos Brutos / Convenio Multilateral / condición: ", 1, 120, false);
+                DateTime inicioActividades = LeerFechaPiloto("Fecha de inicio de actividades (dd/MM/yyyy): ");
+                var datosPdf = new FacturaPdfData { RazonSocial=razonSocial,
+                    DomicilioComercial=domicilio, IngresosBrutos=ingresosBrutos,
+                    FechaInicioActividades=inicioActividades };
+                GeneracionDocumentalH26C3Result documentos = GeneracionDocumentalH26C3.Generar(
+                    consulta.Comprobante, operacion, cuit, datosPdf, delegate(string mensaje)
+                    { Console.WriteLine(mensaje); Logs.LogProc("H2.6C3 " + mensaje + "."); });
+                if (documentos.HashQr.Length != 64 || documentos.HashPdf.Length != 64)
+                    return InformarFallaH26C3("Los hashes documentales no poseen formato canónico.");
+                Console.WriteLine("HASH QR SHA-256: VALIDADO");
+                Console.WriteLine("HASH PDF SHA-256: VALIDADO");
+                Logs.LogProc("H2.6C3 hashes SHA-256 de QR y PDF: VALIDADOS.");
+
+                OperacionEmisionPiloto releida;
+                if (!store.IntentarLeer(operacion.IdOperacion, out releida) ||
+                    !VerificacionFiscalH26C2.SnapshotCompletoIgual(operacion, releida))
+                    return InformarFallaH26C3("La relectura final del store no coincide con el snapshot inicial.");
+                Console.WriteLine("DOCUMENTOS: LISTOS PARA PERSISTENCIA");
+                Console.WriteLine("STORE: NO MODIFICADO");
+                Console.WriteLine("VERSION: {0}", releida.Version);
+                Console.WriteLine("ESTADO: {0}", releida.Estado);
+                Console.WriteLine("FECAESolicitar: NO INVOCADO");
+                Console.WriteLine(ResultadoH26C3Aprobado);
+                Logs.LogProc("Fin H2.6C3: documentos listos; store no modificado; FECAESolicitar no invocado.");
+                return 0;
+            }
+        }
+
+        private static int InformarDiferenciasH26C3(string etapa, string[] diferencias)
+        {
+            string campos=diferencias==null||diferencias.Length==0?"No determinada":string.Join(", ",diferencias);
+            IntentarLogError("H2.6C3 " + etapa + " bloqueada. Diferencias: " + campos + ".");
+            Console.WriteLine("DIFERENCIAS: {0}", campos);
+            return InformarFallaH26C3(etapa + " no superada.");
+        }
+
+        private static int EjecutarH26C2()
+        {
+            Logs.LogProc("Inicio H2.6C2. Ambiente: HOMOLOGACION. Modo: verificación fiscal de sólo lectura.");
+            Console.WriteLine("Hito: H2.6C2 - Verificación fiscal documental mediante FECompConsultar");
+            Console.WriteLine("Ambiente: HOMOLOGACION");
+            Console.WriteLine("Modo: ARCA SOLO LECTURA");
+
+            var store = new OperacionEmisionStore(RutasPersistenciaAplicacion.CarpetaEmisionesPiloto);
+            OperacionEmisionStoreInspection inspeccion = store.Inspeccionar();
+            if (inspeccion.HayCorruptos)
+                return InformarFallaH26C2("Existe un registro durable corrupto o no resoluble.");
+
+            var pendientes = new System.Collections.Generic.List<OperacionEmisionPiloto>();
+            foreach (OperacionEmisionPiloto candidata in inspeccion.Operaciones)
+                if (candidata.Ambiente == "HOMOLOGACION" &&
+                    candidata.Estado == "AUTORIZADA_PENDIENTE_DOCUMENTO") pendientes.Add(candidata);
+            if (pendientes.Count != 1)
+                return InformarFallaH26C2(pendientes.Count == 0
+                    ? "No existe una operación pendiente de documentación."
+                    : "Existe más de una operación pendiente de documentación; la selección es ambigua.");
+
+            OperacionEmisionPiloto operacion = pendientes[0];
+            if (operacion.PuntoVenta != 4 || operacion.TipoComprobante != 11 ||
+                operacion.NumeroComprobante != 2)
+            {
+                IntentarLogError("H2.6C2 bloqueado: la identidad fiscal de la operación durable no corresponde a la prueba piloto PV 4 / Tipo 11 / Número 2. ARCA: NO INVOCADA.");
+                Console.WriteLine("ARCA: NO INVOCADA");
+                return InformarFallaH26C2("La operación durable no corresponde a la identidad fiscal esperada para esta prueba piloto.");
+            }
+            Logs.LogProc(string.Format(CultureInfo.InvariantCulture,
+                "H2.6C2 operación detectada. IdOperacion: {0}; PV: {1}; Tipo: {2}; Número: {3}.",
+                operacion.IdOperacion, operacion.PuntoVenta, operacion.TipoComprobante,
+                operacion.NumeroComprobante));
+            string[] preflight = VerificacionFiscalH26C2.ValidarSnapshot(operacion);
+            if (preflight.Length != 0)
+                return InformarDiferenciasH26C2("Preflight durable", preflight);
+            Logs.LogProc("H2.6C2 preflight durable: APROBADO. Snapshot V1 autorizado completo.");
+            Console.WriteLine("OPERACIÓN DURABLE: DETECTADA");
+            Console.WriteLine("PV: {0}; Tipo: {1}; Número: {2}; Version: {3}; Estado: {4}",
+                operacion.PuntoVenta, operacion.TipoComprobante, operacion.NumeroComprobante,
+                operacion.Version, operacion.Estado);
+            Console.WriteLine("PREFLIGHT DURABLE: APROBADO");
+
+            Console.Write("Ruta del archivo PFX: ");
+            string ruta = (ConsolaUnicodeReader.LeerLinea() ?? string.Empty).Trim().Trim('"');
+            if (!File.Exists(ruta)) return InformarFallaH26C2("El archivo PFX indicado no existe.");
+            Console.Write("Contraseña del PFX: ");
+            using (SecureString clave = LeerContraseña())
+            using (var certificado = new X509Certificate2(ruta, clave, X509KeyStorageFlags.EphemeralKeySet))
+            {
+                ValidarCertificado(certificado);
+                long cuit = ObtenerCuitDesdeCertificado(certificado);
+                WsaaTicketAcquireResult ta = ObtenerTaH26B(certificado);
+                Logs.LogProc(string.Format(CultureInfo.InvariantCulture,
+                    "H2.6C2 inicio FECompConsultar. PV: {0}; Tipo: {1}; Número: {2}; Origen TA: {3}.",
+                    operacion.PuntoVenta, operacion.TipoComprobante, operacion.NumeroComprobante, ta.Origen));
+                var wsfe = new Wsfev1HomologacionClient();
+                ComprobanteConsultaResult consulta = wsfe.FeCompConsultar(ta.Ticket.Token, ta.Ticket.Sign,
+                    cuit, operacion.TipoComprobante, operacion.NumeroComprobante, operacion.PuntoVenta);
+                Logs.LogProc("H2.6C2 FECompConsultar: una invocación completada.");
+                string[] diferencias = VerificacionFiscalH26C2.Comparar(consulta, operacion);
+                if (diferencias.Length != 0)
+                    return InformarDiferenciasH26C2("Comparación fiscal", diferencias);
+
+                OperacionEmisionPiloto releida;
+                if (!store.IntentarLeer(operacion.IdOperacion, out releida) ||
+                    !VerificacionFiscalH26C2.SnapshotCompletoIgual(operacion, releida))
+                    return InformarFallaH26C2("La relectura final del store no coincide exactamente con el snapshot inicial.");
+
+                Logs.LogProc("H2.6C2 comparación fiscal: APROBADA. Store releído sin cambios.");
+                Logs.LogProc("H2.6C2 documentación habilitada para el siguiente hito. FECAESolicitar: NO INVOCADO; QR: NO GENERADO; PDF: NO GENERADO; STORE: NO MODIFICADO.");
+                Console.WriteLine("FECompConsultar: INVOCADO UNA VEZ");
+                Console.WriteLine("VERIFICACIÓN FISCAL: APROBADA");
+                Console.WriteLine("DOCUMENTACIÓN: HABILITADA PARA EL SIGUIENTE HITO");
+                Console.WriteLine("QR: NO GENERADO");
+                Console.WriteLine("PDF: NO GENERADO");
+                Console.WriteLine("STORE: NO MODIFICADO");
+                Console.WriteLine("FECAESolicitar: NO INVOCADO");
+                Console.WriteLine(ResultadoH26C2Aprobado);
+                return 0;
+            }
+        }
+
+        private static int InformarDiferenciasH26C2(string etapa, string[] diferencias)
+        {
+            string campos = diferencias == null || diferencias.Length == 0
+                ? "No determinada" : string.Join(", ", diferencias);
+            IntentarLogError("H2.6C2 " + etapa + " bloqueada. Diferencias fiscales: " + campos + ".");
+            Console.WriteLine("DIFERENCIAS FISCALES: {0}", campos);
+            return InformarFallaH26C2(etapa + " no superada.");
         }
 
         private static int EjecutarH26B()
@@ -2610,6 +2912,44 @@ namespace LogisticaFacturacion.ArcaPilot
 
         private static int InformarFallaH26B(string mensaje)
         {string seguro=SanitizarMensaje(mensaje);IntentarLogError("H2.6B: "+seguro);Console.WriteLine();Console.WriteLine("ERROR: {0}",seguro);Console.WriteLine(ResultadoH26BFalla);return 1;}
+
+        private static int InformarFallaH26C2(string mensaje)
+        {
+            string seguro = SanitizarMensaje(mensaje);
+            IntentarLogError("H2.6C2: " + seguro +
+                " Store de emisiones no modificado. FECAESolicitar: NO INVOCADO; documentación bloqueada.");
+            Console.WriteLine();
+            Console.WriteLine("ERROR: {0}", seguro);
+            Console.WriteLine("VERIFICACIÓN FISCAL: FALLA");
+            Console.WriteLine("DOCUMENTACIÓN: BLOQUEADA");
+            Console.WriteLine("QR: NO GENERADO");
+            Console.WriteLine("PDF: NO GENERADO");
+            Console.WriteLine("STORE: NO MODIFICADO");
+            Console.WriteLine("FECAESolicitar: NO INVOCADO");
+            Console.WriteLine(ResultadoH26C2Falla);
+            return 1;
+        }
+
+        private static int InformarFallaH26C3(string mensaje)
+        {
+            string seguro=SanitizarMensaje(mensaje);
+            IntentarLogError("H2.6C3: " + seguro + " Store no modificado; FECAESolicitar no invocado.");
+            Console.WriteLine(); Console.WriteLine("ERROR: {0}",seguro);
+            Console.WriteLine("DOCUMENTACIÓN: BLOQUEADA");
+            Console.WriteLine("STORE: NO MODIFICADO");
+            Console.WriteLine("FECAESolicitar: NO INVOCADO");
+            Console.WriteLine(ResultadoH26C3Falla); return 1;
+        }
+
+        private static int InformarFallaH26C4(string mensaje)
+        {
+            string seguro=SanitizarMensaje(mensaje);
+            IntentarLogError("H2.6C4: "+seguro+" Cierre documental bloqueado.");
+            Console.WriteLine();Console.WriteLine("ERROR: {0}",seguro);
+            Console.WriteLine("CIERRE DOCUMENTAL: BLOQUEADO");
+            Console.WriteLine("FECAESolicitar: NO INVOCADO");
+            Console.WriteLine(ResultadoH26C4Falla);return 1;
+        }
 
         private static void IntentarLogError(string mensaje)
         {
